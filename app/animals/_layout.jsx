@@ -1,15 +1,20 @@
 import { Stack } from "expo-router";
-import { headerStyles } from "../../styles/app";
-
+import { headerStyles, palette } from "../../styles/app";
 
 export default function AnimalsLayout() {
-  return <Stack 
-    screenOptions={{
-        headerShown: true,
-        headerTitleAlign: "center",
-        headerStyle: headerStyles.header,
-        headerTintColor:headerStyles.header.color,
-        statusBarBackgroundColor:headerStyles.statusbar.backgroundColor,
-    }}
-  />;
+    return (
+        <Stack
+            screenOptions={{
+                headerShown: true,
+                headerTitleAlign: "center",
+                headerStyle: headerStyles.header,
+                headerTintColor: headerStyles.header.color,
+                statusBarBackgroundColor: headerStyles.statusbar.backgroundColor,
+                animation: "slide_from_right",
+                animationDuration: 260,
+                gestureEnabled: true,
+                contentStyle: { backgroundColor: palette.canvas },
+            }}
+        />
+    );
 }

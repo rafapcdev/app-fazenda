@@ -1,7 +1,9 @@
-import { View, StyleSheet, Text, Dimensions } from "react-native";
-import { PieChart } from "react-native-chart-kit"; // alterado aqui
-import { appStyles } from "../../styles/app";
-import Cards from "../Cards";
+import { View, Text, Dimensions, ScrollView, StyleSheet } from "react-native";
+import { BarChart } from "react-native-chart-kit";
+import { appStyles, palette, radius, shadows, spacing } from "../../styles/app";
+import { calculateReproductiveMetrics } from "../../functions/app";
+import EmptyState from "../ui/EmptyState";
+import Badge from "../ui/Badge";
 
 function ChartsRoute({ filteredAnimals }) {
     const { width } = Dimensions.get("window");
@@ -9,58 +11,102 @@ function ChartsRoute({ filteredAnimals }) {
     if (!filteredAnimals || filteredAnimals.length === 0) {
         return (
             <View style={appStyles.container}>
-                <Cards data={[{ id: 1, title: "Nenhum dado disponível para exibir gráficos" }]} />
+                <EmptyState
+                    icon="bar-chart-outline"
+                    title="Sem dados para gráficos"
+                    subtitle="Cadastre matrizes e registros reprodutivos para visualizar o funil do plantel."
+                />
             </View>
         );
     }
 
-    const categories = ["cio", "prenha", "inseminacao"];
+    const metrics = calculateReproductiveMetrics(filteredAnimals);
 
-    const total = filteredAnimals.length;
-
-    const dataByCategory = categories.map((category) => {
-        let value = 0;
-
-        if (category === "inseminacao") {
-            value = filteredAnimals.reduce((sum, animal) => sum + (animal.inseminacao?.length > 0 ? 1 : 0), 0);
-        } else {
-            value = filteredAnimals.reduce((sum, animal) => sum + (animal[category] ? 1 : 0), 0);
-        }
-
-        const percentage = ((value / total) * 100).toFixed(1);
-
-        return {
-            name:`${category.slice(0, 8)} (${percentage}%)`, // exibe percentual na legenda
-            value,
-            color:
-                category === "cio"
-                    ? "#f39c12"
-                    : category === "prenha"
-                        ? "#27ae60"
-                        : "#2980b9",
-            legendFontColor: "#333",
-            legendFontSize: 14,
-            
-        };
-    });
+    const chartData = {
+        labels: ["Matrizes", "Em Cio", "Cobertas", "Prenhas"],
+        datasets: [
+            {
+                data: [metrics.totalFemeas, metrics.cio, metrics.inseminacao, metrics.prenha],
+            },
+        ],
+    };
 
     return (
-        <View style={appStyles.container}>
-            <PieChart
-                data={dataByCategory}
-                width={width * 0.9}
-                height={220}
-                chartConfig={{
-                    color: (opacity = 1) => `rgba(0, 0, 0, ${opacity})`,
-                }}
-                accessor={"value"}
-                backgroundColor={"transparent"}
-                
-                absolute
-                paddingLeft="-5"
-            />
-        </View>
+        <ScrollView
+            style={appStyles.container}
+            contentContainerStyle={{ paddingBottom: 36 }}
+            showsVerticalScrollIndicator={false}
+        >
+            <View style={styles.chartCard}>
+                <Text style={styles.title}>Funil Reprodutivo das Matrizes</Text>
+                <Text style={styles.subtitle}>
+                    Acompanhe a evolução das fêmeas do plantel em cada etapa reprodutiva
+                </Text>
+
+                <View style={styles.badgesRow}>
+                    <Badge label={`Total: ${metrics.total}`} variant="neutral" />
+                    <Badge label={`Fêmeas: ${metrics.totalFemeas}`} variant="primary" />
+                    <Badge label={`Machos: ${metrics.totalMachos}`} variant="info" />
+                </View>
+
+                <BarChart
+                    data={chartData}
+                    width={Math.max(width - 64, 260)}
+                    height={230}
+                    fromZero
+                    showValuesOnTopOfBars
+                    yAxisLabel=""
+                    yAxisSuffix=""
+                    chartConfig={{
+                        backgroundColor: palette.surface,
+                        backgroundGradientFrom: palette.surface,
+                        backgroundGradientTo: palette.surface,
+                        decimalPlaces: 0,
+                        color: (opacity = 1) => `rgba(31, 94, 59, ${opacity})`,
+                        labelColor: () => palette.inkSecondary,
+                        barPercentage: 0.58,
+                        propsForBackgroundLines: {
+                            strokeDasharray: "4",
+                            stroke: palette.border,
+                        },
+                    }}
+                    style={styles.chart}
+                />
+            </View>
+        </ScrollView>
     );
 }
 
 export default ChartsRoute;
+
+const styles = StyleSheet.create({
+    chartCard: {
+        backgroundColor: palette.surface,
+        borderRadius: radius.lg,
+        padding: spacing.lg,
+        borderWidth: 1,
+        borderColor: palette.border,
+        ...shadows.card,
+    },
+    title: {
+        fontSize: 17,
+        fontWeight: "800",
+        color: palette.ink,
+    },
+    subtitle: {
+        fontSize: 13,
+        color: palette.inkSecondary,
+        marginTop: 4,
+        marginBottom: spacing.md,
+    },
+    badgesRow: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: 8,
+        marginBottom: spacing.lg,
+    },
+    chart: {
+        borderRadius: radius.md,
+        marginLeft: -8,
+    },
+});

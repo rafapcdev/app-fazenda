@@ -1,0 +1,33 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: farmcare-marketplace-db
+    environment:
+      POSTGRES_DB: farmcare_marketplace
+      POSTGRES_USER: farmcare
+      POSTGRES_PASSWORD: farmcare_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U farmcare -d farmcare_marketplace"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  marketplace-api:
+    build: .
+    container_name: farmcare-marketplace-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__MarketplaceDb: "Host=postgres;Port=5432;Database=farmcare_marketplace;Username=farmcare;Password=farmcare_dev_password"
+      FIREBASE_PROJECT_ID: "tcc1-6eed7"
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:

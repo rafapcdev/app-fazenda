@@ -1,233 +1,504 @@
-import { View, Text, TextInput, ActivityIndicator } from 'react-native';
+import {
+    View,
+    Text,
+    FlatList,
+    RefreshControl,
+    StyleSheet,
+} from "react-native";
 import { useLocalSearchParams, useNavigation } from "expo-router";
-import Cards from '../../components/Cards';
-import FloatButton from '../../components/FloatButton';
-import { appStyles } from '../../styles/app';
-import { useEffect, useState } from 'react';
-import CustomModal from "../../components/CustomModal"
-import RenderInput from '../../components/RenderInput';
-import RenderInputDate from '../../components/RenderInputDate';
-import DatePickerToggle from '../../components/DatePickerToggle';
-import { formatDate, getBirthEstimate, transformToDate } from '../../functions/app';
-import { Picker } from '@react-native-picker/picker';
-import CustomButton from '../../components/CustomButton';
-import { v4 } from 'uuid';
-import { doc, updateDoc, getDoc } from 'firebase/firestore';
+import { useEffect, useState, useMemo, useCallback } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import FloatButton from "../../components/FloatButton";
+import InseminationCard from "../../components/cards/InseminationCard";
+import SkeletonList from "../../components/ui/SkeletonCard";
+import EmptyState from "../../components/ui/EmptyState";
+import SearchFilterBar from "../../components/ui/SearchFilterBar";
+import PaginationFooter from "../../components/ui/PaginationFooter";
+import { usePagination } from "../../hooks/usePagination";
+import { appStyles, palette, radius, spacing } from "../../styles/app";
+import CustomModal from "../../components/CustomModal";
+import RenderInput from "../../components/RenderInput";
+import RenderInputDate from "../../components/RenderInputDate";
+import DatePickerToggle from "../../components/DatePickerToggle";
+import {
+    formatDate,
+    getBirthEstimate,
+    getGestationDays,
+    getSpeciesInfo,
+    transformToDate,
+    toIsoDate,
+    checkFormInseminacao,
+} from "../../functions/app";
+import { Picker } from "@react-native-picker/picker";
+import CustomButton from "../../components/CustomButton";
+import "react-native-get-random-values";
+import { v4 } from "uuid";
+import { doc, updateDoc, getDoc } from "firebase/firestore";
 import { db } from "@/firebase/firebaseConfig";
 import { useAuth } from "@/contexts/AuthContext";
+import { AlertMessage, ConfirmAction } from "../../functions/Alert";
+import { applyAutomaticStockDeduction } from "../../functions/inventoryProtocols";
 
-
-export default function Inseminacao() {
-    const { user } = useAuth()
-    const { id } = useLocalSearchParams()
-    const [inseminacaoList, setInseminacaoList] = useState([])
-    const [animals, setAnimals] = useState()
-    const [modalVisible, setModalVisible] = useState(false)
-    const [showBirdthDate, setShowBirdthDate] = useState(false)
-    const [newInseminacao, setNewInseminacao] = useState({
+function createInitialInseminacao() {
+    return {
         id: "",
         dataInseminacao: new Date(),
         dataConfirmacao: new Date(),
-        tipoInseminacao: "Monta",
-        touroUsadoInseminacao: ""
-    })
-    const [showDateConfirmationInseminacao, setShowDateConfirmationInseminacao] = useState(false)
-    const navigation = useNavigation()
-    const [dataLoading, setDataLoading] = useState(true)
-    const [isEditing, setIsEditing] = useState(false)
+        tipoInseminacao: "Monta natural",
+        reprodutorUsado: "",
+        resultado: "pendente",
+        itemEstoqueId: "",
+        quantidadeDose: "1",
+    };
+}
+
+export default function Inseminacao() {
+    const { user } = useAuth();
+    const { id } = useLocalSearchParams();
+    const [inseminacaoList, setInseminacaoList] = useState([]);
+    const [animals, setAnimals] = useState([]);
+    const [farms, setFarms] = useState([]);
+    const [currentFarm, setCurrentFarm] = useState(null);
+    const [currentAnimal, setCurrentAnimal] = useState(null);
+    const [modalVisible, setModalVisible] = useState(false);
+    const [showInseminacaoDate, setShowInseminacaoDate] = useState(false);
+    const [newInseminacao, setNewInseminacao] = useState(createInitialInseminacao);
+    const [showDateConfirmationInseminacao, setShowDateConfirmationInseminacao] = useState(false);
+    const navigation = useNavigation();
+    const [dataLoading, setDataLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+    const [isEditing, setIsEditing] = useState(false);
+    const [searchQuery, setSearchQuery] = useState("");
+    const [statusFilter, setStatusFilter] = useState("todos");
+
+    const speciesInfo = getSpeciesInfo(currentAnimal?.especie);
+    const gestationDays = getGestationDays(
+        currentAnimal?.especie,
+        currentAnimal?.gestacaoDiasCustom
+    );
+
+    const fetchData = useCallback(
+        async (isPullRefresh = false) => {
+            if (!user || !id) {
+                setDataLoading(false);
+                setRefreshing(false);
+                return;
+            }
+
+            if (!isPullRefresh) setDataLoading(true);
+            try {
+                const userDoc = doc(db, "users", user.uid);
+                const userSnap = await getDoc(userDoc);
+                const userData = userSnap.data() || {};
+
+                const allAnimals = userData.animais || [];
+                const allFarms = userData.fazendas || [];
+                setAnimals(allAnimals);
+                setFarms(allFarms);
+
+                const filteredAnimal = allAnimals.find((an) => an.id === id) || null;
+                setCurrentAnimal(filteredAnimal);
+                setInseminacaoList(filteredAnimal?.inseminacao || []);
+                setCurrentFarm(
+                    allFarms.find((f) => f.id === filteredAnimal?.farmId) || null
+                );
+
+                const sp = getSpeciesInfo(filteredAnimal?.especie);
+                navigation.setOptions({
+                    title: filteredAnimal?.nome
+                        ? `${filteredAnimal.nome} (${sp.label.split(" ")[0]})`
+                        : "Reprodução",
+                });
+            } catch (error) {
+                console.error("Erro ao buscar dados do Firestore:", error);
+                AlertMessage(`Erro ao carregar registros de reprodução: ${error.message}`);
+            } finally {
+                setDataLoading(false);
+                setRefreshing(false);
+            }
+        },
+        [user, id, navigation]
+    );
 
     useEffect(() => {
         navigation.setOptions({
-            title: "animal",
-        })
-        fetchData()
+            title: "Reprodução",
+        });
+        fetchData();
+    }, [fetchData, navigation]);
 
-    }, [])
+    const filterChips = useMemo(() => {
+        const countBy = (st) =>
+            inseminacaoList.filter((i) => (i.resultado || "pendente") === st).length;
+        return [
+            { id: "todos", label: "Todos", count: inseminacaoList.length },
+            { id: "positiva", label: "Positivas", count: countBy("positiva") },
+            { id: "pendente", label: "Pendentes", count: countBy("pendente") },
+            { id: "negativa", label: "Negativas", count: countBy("negativa") },
+        ];
+    }, [inseminacaoList]);
 
-    async function fetchData() {
-        try {
-            const userDoc = doc(db, "users", user.uid);
-            const userSnap = await getDoc(userDoc);
-            const userData = userSnap.data();
+    const filteredRecords = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return inseminacaoList.filter((item) => {
+            const st = item.resultado || "pendente";
+            if (statusFilter !== "todos" && st !== statusFilter) return false;
+            if (!q) return true;
+            const rep = (item.reprodutorUsado || item.touroUsadoInseminacao || "").toLowerCase();
+            const tipo = (item.tipoInseminacao || "").toLowerCase();
+            return rep.includes(q) || tipo.includes(q);
+        });
+    }, [inseminacaoList, searchQuery, statusFilter]);
 
-            const allAnimals = userData?.animais || [];
-            setAnimals(allAnimals);
+    const {
+        visibleItems,
+        hasMore,
+        isLoadingMore,
+        showingCount,
+        totalCount,
+        loadMore,
+    } = usePagination(filteredRecords, {
+        pageSize: 10,
+        resetKey: `${searchQuery}|${statusFilter}`,
+    });
 
-            const filteredAnimal = allAnimals.find(an => an.id === id);
-            setInseminacaoList(filteredAnimal?.inseminacao || []);
-
-            navigation.setOptions({
-                title: filteredAnimal.nome,
-            })
-
-            setDataLoading(false)
-        } catch (error) {
-            console.error("Erro ao buscar dados do Firestore:", error);
-        }
+    function resetForm() {
+        setNewInseminacao(createInitialInseminacao());
+        setIsEditing(false);
     }
-
 
     async function onSubmitAdd() {
+        if (!user) return;
+        if (!checkFormInseminacao(newInseminacao)) return;
 
-        setDataLoading(true)
-
-
+        setDataLoading(true);
         try {
+            let updatedFarmsPayload = null;
+            let lowStockNotice = null;
 
+            // Saída automática do estoque reprodutivo (ex: dose de sêmen / implante)
+            if (newInseminacao.itemEstoqueId && currentFarm) {
+                const deduction = applyAutomaticStockDeduction({
+                    estoque: currentFarm.estoque || [],
+                    itemId: newInseminacao.itemEstoqueId,
+                    quantidade: newInseminacao.quantidadeDose || 1,
+                    motivo: `Inseminação (${newInseminacao.tipoInseminacao})`,
+                    animalId: currentAnimal?.id || id,
+                    animalNome: currentAnimal?.nome || "",
+                });
 
-            const parsedInseminacaoToSubmit = {
-                ...newInseminacao,
-                id: v4(),
-                dataInseminacao: formatDate(newInseminacao.dataInseminacao),
-                dataConfirmacao: formatDate(newInseminacao.dataConfirmacao),
+                if (!deduction.ok) {
+                    AlertMessage(deduction.error);
+                    setDataLoading(false);
+                    return;
+                }
+
+                lowStockNotice = deduction.lowStockWarning;
+                updatedFarmsPayload = farms.map((f) =>
+                    f.id === currentFarm.id
+                        ? {
+                              ...f,
+                              estoque: deduction.estoque,
+                              estoqueLogs: [deduction.log, ...(f.estoqueLogs || [])],
+                          }
+                        : f
+                );
             }
 
-            const inseminacaoUpdated = ([...inseminacaoList, parsedInseminacaoToSubmit])
-            const animalsUpdated = animals.map(animal => animal.id === id ? { ...animal, inseminacao: inseminacaoUpdated } : animal)
+            const birthEstimateDate = getBirthEstimate(
+                newInseminacao.dataInseminacao,
+                false,
+                currentAnimal?.especie || "bovino",
+                currentAnimal?.gestacaoDiasCustom
+            );
 
-            const userDoc = doc(db, "users", user.uid)
-            await updateDoc(userDoc, {
-                animais: animalsUpdated
-            })
+            const reprodutor = newInseminacao.reprodutorUsado.trim();
+            const parsedInseminacaoToSubmit = {
+                id: v4(),
+                dataInseminacao: toIsoDate(newInseminacao.dataInseminacao),
+                dataConfirmacao: toIsoDate(newInseminacao.dataConfirmacao),
+                dataPrevisaoParto: toIsoDate(birthEstimateDate),
+                tipoInseminacao: newInseminacao.tipoInseminacao,
+                reprodutorUsado: reprodutor,
+                touroUsadoInseminacao: reprodutor,
+                resultado: newInseminacao.resultado || "pendente",
+                itemEstoqueId: newInseminacao.itemEstoqueId || "",
+            };
 
+            const inseminacaoUpdated = [parsedInseminacaoToSubmit, ...inseminacaoList];
+            const animalsUpdated = animals.map((animal) =>
+                animal.id === id ? { ...animal, inseminacao: inseminacaoUpdated } : animal
+            );
 
-            setInseminacaoList(inseminacaoUpdated)
-            setAnimals(animalsUpdated)
-            setModalVisible(false)
+            const userDoc = doc(db, "users", user.uid);
+            const firestoreUpdate = {
+                animais: animalsUpdated,
+                atualizadoEm: new Date(),
+            };
+            if (updatedFarmsPayload) {
+                firestoreUpdate.fazendas = updatedFarmsPayload;
+            }
+            await updateDoc(userDoc, firestoreUpdate);
 
+            setInseminacaoList(inseminacaoUpdated);
+            setAnimals(animalsUpdated);
+            if (updatedFarmsPayload) {
+                setFarms(updatedFarmsPayload);
+                setCurrentFarm(
+                    updatedFarmsPayload.find((f) => f.id === currentFarm?.id) || null
+                );
+            }
+            setModalVisible(false);
+            resetForm();
+            if (lowStockNotice) {
+                AlertMessage(lowStockNotice, "Saída Automática • Estoque Baixo");
+            }
         } catch (error) {
-            console.error(error)
+            console.error(error);
+            AlertMessage(`Erro ao registrar cobertura/inseminação: ${error.message}`);
+        } finally {
+            setDataLoading(false);
         }
-
-        setDataLoading(false)
     }
 
-    function onEdit(item) {
-        try {
-
-            setNewInseminacao({
-                id: item.id,
-                dataInseminacao: transformToDate(item.dataInseminacao),
-                dataConfirmacao: transformToDate(item.dataConfirmacao),
-                tipoInseminacao: item.tipoInseminacao,
-                touroUsadoInseminacao: item.touroUsadoInseminacao
-            })
-
-            setIsEditing(true)
-            setModalVisible(true)
-        } catch (error) {
-            console.error(error)
-        }
-    }
+    const onEdit = useCallback((item) => {
+        setNewInseminacao({
+            id: item.id,
+            dataInseminacao: transformToDate(item.dataInseminacao) || new Date(),
+            dataConfirmacao: transformToDate(item.dataConfirmacao) || new Date(),
+            tipoInseminacao: item.tipoInseminacao || "Monta natural",
+            reprodutorUsado: item.reprodutorUsado || item.touroUsadoInseminacao || "",
+            resultado: item.resultado || "pendente",
+        });
+        setIsEditing(true);
+        setModalVisible(true);
+    }, []);
 
     async function onSubmitEdit() {
+        if (!user) return;
+        if (!checkFormInseminacao(newInseminacao)) return;
+
+        setDataLoading(true);
         try {
+            const birthEstimateDate = getBirthEstimate(
+                newInseminacao.dataInseminacao,
+                false,
+                currentAnimal?.especie || "bovino",
+                currentAnimal?.gestacaoDiasCustom
+            );
+
+            const reprodutor = newInseminacao.reprodutorUsado.trim();
             const parsedInseminacaoToSubmit = {
-                ...newInseminacao,
-                dataInseminacao: formatDate(newInseminacao.dataInseminacao),
-                dataConfirmacao: formatDate(newInseminacao.dataConfirmacao),
-            }
-            const inseminacaoUpdated = inseminacaoList.map(inseminacao => inseminacao.id === newInseminacao.id ? parsedInseminacaoToSubmit : inseminacao)
-            const animalsUpdated = animals.map(animal => animal.id === id ? { ...animal, inseminacao: inseminacaoUpdated } : animal)
+                id: newInseminacao.id,
+                dataInseminacao: toIsoDate(newInseminacao.dataInseminacao),
+                dataConfirmacao: toIsoDate(newInseminacao.dataConfirmacao),
+                dataPrevisaoParto: toIsoDate(birthEstimateDate),
+                tipoInseminacao: newInseminacao.tipoInseminacao,
+                reprodutorUsado: reprodutor,
+                touroUsadoInseminacao: reprodutor,
+                resultado: newInseminacao.resultado || "pendente",
+            };
 
-            const userDoc = doc(db, "users", user.uid)
+            const inseminacaoUpdated = inseminacaoList.map((inseminacao) =>
+                inseminacao.id === newInseminacao.id ? parsedInseminacaoToSubmit : inseminacao
+            );
+            const animalsUpdated = animals.map((animal) =>
+                animal.id === id ? { ...animal, inseminacao: inseminacaoUpdated } : animal
+            );
+
+            const userDoc = doc(db, "users", user.uid);
             await updateDoc(userDoc, {
-                animais: animalsUpdated
-            })
+                animais: animalsUpdated,
+                atualizadoEm: new Date(),
+            });
 
-            setInseminacaoList(inseminacaoUpdated)
-            setAnimals(animalsUpdated)
-
+            setInseminacaoList(inseminacaoUpdated);
+            setAnimals(animalsUpdated);
+            setModalVisible(false);
+            resetForm();
         } catch (error) {
-            console.error(error)
+            console.error(error);
+            AlertMessage(`Erro ao atualizar registro: ${error.message}`);
+        } finally {
+            setDataLoading(false);
         }
-
-        setIsEditing(false)
     }
 
+    const onDelete = useCallback(
+        (itemID) => {
+            ConfirmAction(
+                "Excluir registro",
+                "Deseja realmente remover este registro de cobertura/inseminação?",
+                async () => {
+                    if (!user) return;
+                    setDataLoading(true);
+                    try {
+                        const inseminacaoUpdated = inseminacaoList.filter(
+                            (inseminacao) => inseminacao.id !== itemID
+                        );
+                        const animalsUpdated = animals.map((an) =>
+                            an.id === id ? { ...an, inseminacao: inseminacaoUpdated } : an
+                        );
 
-    async function onDelete(itemID) {
-        setDataLoading(true)
-        try {
-            const inseminacaoUpdated = inseminacaoList.filter(inseminacao => inseminacao.id != itemID)
-            const animalsUpdated = animals.map(an => an.id === id ? {
-                ...an,
-                inseminacao: inseminacaoUpdated
-            } : an)
+                        const userDoc = doc(db, "users", user.uid);
+                        await updateDoc(userDoc, {
+                            animais: animalsUpdated,
+                            atualizadoEm: new Date(),
+                        });
 
-            const userDoc = doc(db, "users", user.uid)
-            await updateDoc(userDoc, {
-                animais: animalsUpdated
-            })
-
-            setInseminacaoList(inseminacaoUpdated)
-            setAnimals(animalsUpdated)
-            setModalVisible(false)
-
-        } catch (error) {
-            console.error(error)
-        }
-        setDataLoading(false)
-
-    }
+                        setInseminacaoList(inseminacaoUpdated);
+                        setAnimals(animalsUpdated);
+                    } catch (error) {
+                        console.error(error);
+                        AlertMessage(`Erro ao excluir registro: ${error.message}`);
+                    } finally {
+                        setDataLoading(false);
+                    }
+                }
+            );
+        },
+        [inseminacaoList, animals, user, id]
+    );
 
     if (dataLoading) {
         return (
             <View style={appStyles.container}>
-                <ActivityIndicator size={"large"} />
+                <SkeletonList count={3} />
             </View>
-        )
+        );
     }
-
 
     return (
         <View style={appStyles.container}>
-            <Cards
-                data={inseminacaoList}
-                icons={true}
-                onEdit={(item) => onEdit(item)}
-                onDelete={(itemID) => onDelete(itemID)}
-                renderKeys={["dataInseminacao", "dataConfirmacao", "tipoInseminacao","touroUsadoInseminacao"]}
+            <FlatList
+                data={visibleItems}
+                keyExtractor={(item) => item.id}
+                showsVerticalScrollIndicator={false}
+                initialNumToRender={8}
+                maxToRenderPerBatch={8}
+                windowSize={5}
+                removeClippedSubviews={true}
+                onEndReached={loadMore}
+                onEndReachedThreshold={0.4}
+                refreshControl={
+                    <RefreshControl
+                        refreshing={refreshing}
+                        onRefresh={() => {
+                            setRefreshing(true);
+                            fetchData(true);
+                        }}
+                        colors={[palette.primary]}
+                        tintColor={palette.primary}
+                    />
+                }
+                ListHeaderComponent={
+                    <View>
+                        <View style={styles.speciesBanner}>
+                            <Ionicons name="leaf-outline" size={20} color={palette.primary} />
+                            <View style={{ flex: 1 }}>
+                                <Text style={styles.speciesBannerTitle}>{speciesInfo.label}</Text>
+                                <Text style={styles.speciesBannerSub}>
+                                    Gestação média: {gestationDays} dias • Ciclo estral:{" "}
+                                    {speciesInfo.heatCycleDays} dias
+                                </Text>
+                            </View>
+                        </View>
+
+                        {inseminacaoList.length > 0 ? (
+                            <SearchFilterBar
+                                searchQuery={searchQuery}
+                                onSearchChange={setSearchQuery}
+                                placeholder={`Buscar ${speciesInfo.sireLabel.toLowerCase()} ou tipo...`}
+                                chips={filterChips}
+                                activeChip={statusFilter}
+                                onChipSelect={setStatusFilter}
+                            />
+                        ) : null}
+                    </View>
+                }
+                renderItem={({ item }) => (
+                    <InseminationCard
+                        item={item}
+                        sireLabel={speciesInfo.sireLabel}
+                        onEdit={onEdit}
+                        onDelete={onDelete}
+                    />
+                )}
+                ListEmptyComponent={
+                    <EmptyState
+                        icon="git-branch-outline"
+                        title="Nenhuma cobertura registrada"
+                        subtitle={`Registre coberturas ou inseminações para calcular automaticamente o parto em ${gestationDays} dias.`}
+                        actionLabel="Registrar cobertura"
+                        onAction={() => {
+                            resetForm();
+                            setModalVisible(true);
+                        }}
+                    />
+                }
+                ListFooterComponent={
+                    <PaginationFooter
+                        showingCount={showingCount}
+                        totalCount={totalCount}
+                        hasMore={hasMore}
+                        isLoadingMore={isLoadingMore}
+                        onLoadMore={loadMore}
+                        itemLabel={totalCount === 1 ? "registro" : "registros"}
+                    />
+                }
             />
 
             <FloatButton
-                iconName={"add-outline"}
-                onPress={() => setModalVisible(true)}
+                iconName={"add"}
+                onPress={() => {
+                    resetForm();
+                    setModalVisible(true);
+                }}
             />
-
 
             <CustomModal
                 modalVisible={modalVisible}
                 setModalVisible={setModalVisible}
-                modalTitle={!isEditing ? "Adicionar inseminação" : "Editar inseminação"}
-
+                modalTitle={!isEditing ? "Nova cobertura / inseminação" : "Editar registro"}
+                onRequestClose={resetForm}
             >
+                <Text style={appStyles.fieldLabel}>Data da cobertura / inseminação</Text>
                 <RenderInputDate
                     icon={"calendar-clear-outline"}
-                    placeholder={"Data de nascimento"}
+                    placeholder={"Data da cobertura"}
                     value={formatDate(newInseminacao.dataInseminacao)}
                     editable={false}
-                    onPress={() => setShowBirdthDate(true)}
+                    onPress={() => setShowInseminacaoDate(true)}
                 />
 
                 <DatePickerToggle
-                    show={showBirdthDate}
+                    show={showInseminacaoDate}
                     value={newInseminacao.dataInseminacao}
-                    onChange={(date) => setNewInseminacao({ ...newInseminacao, dataInseminacao: date })}
-                    onClose={() => setShowBirdthDate(false)}
+                    onChange={(date) =>
+                        setNewInseminacao({ ...newInseminacao, dataInseminacao: date })
+                    }
+                    onClose={() => setShowInseminacaoDate(false)}
                 />
 
-                <Text>data previsão do parto</Text>
+                <Text style={appStyles.fieldLabel}>
+                    Previsão automática do parto ({gestationDays} dias)
+                </Text>
                 <RenderInput
-                    icon={"calendar-clear-outline"}
-                    placeholder={"Data de nascimento"}
-                    value={getBirthEstimate(newInseminacao.dataInseminacao, true)}
+                    icon={"sparkles-outline"}
+                    placeholder={"Previsão do parto"}
+                    value={getBirthEstimate(
+                        newInseminacao.dataInseminacao,
+                        true,
+                        currentAnimal?.especie || "bovino",
+                        currentAnimal?.gestacaoDiasCustom
+                    )}
                     editable={false}
                 />
 
-                <Text>Dia da confirmação da inseminação</Text>
+                <Text style={appStyles.fieldLabel}>Data da confirmação de prenhez</Text>
                 <RenderInputDate
                     icon={"calendar-clear-outline"}
+                    placeholder={"Data de confirmação"}
                     editable={false}
                     onPress={() => setShowDateConfirmationInseminacao(true)}
                     value={formatDate(newInseminacao.dataConfirmacao)}
@@ -236,57 +507,137 @@ export default function Inseminacao() {
                 <DatePickerToggle
                     value={newInseminacao.dataConfirmacao}
                     show={showDateConfirmationInseminacao}
-                    onChange={(date) => setNewInseminacao({
-                        ...newInseminacao,
-                        dataConfirmacao: date,
-                    })}
+                    onChange={(date) =>
+                        setNewInseminacao({
+                            ...newInseminacao,
+                            dataConfirmacao: date,
+                        })
+                    }
                     onClose={() => setShowDateConfirmationInseminacao(false)}
                 />
 
+                <Text style={appStyles.fieldLabel}>Tipo de reprodução</Text>
+                <View style={appStyles.pickerContainer}>
+                    <Picker
+                        selectedValue={newInseminacao.tipoInseminacao}
+                        onValueChange={(tipo) =>
+                            setNewInseminacao({ ...newInseminacao, tipoInseminacao: tipo })
+                        }
+                    >
+                        <Picker.Item label="Monta natural" value="Monta natural" />
+                        <Picker.Item label="Inseminação artificial" value="Inseminação artificial" />
+                        <Picker.Item label="IATF" value="IATF" />
+                        <Picker.Item
+                            label="Transferência de embrião"
+                            value="Transferência de embrião"
+                        />
+                    </Picker>
+                </View>
 
-                <Text>Tipo de insimenição</Text>
-                <Picker
-                    selectedValue={newInseminacao.tipoInseminacao}
-                    onValueChange={(tipo) => setNewInseminacao({ ...newInseminacao, tipoInseminacao: tipo })}
-                >
-                    <Picker.Item label="Monta" value="Monta" />
-                    <Picker.Item label="Inseminação artificial" value="Inseminação artificial" />
-                </Picker>
+                <Text style={appStyles.fieldLabel}>Resultado</Text>
+                <View style={appStyles.pickerContainer}>
+                    <Picker
+                        selectedValue={newInseminacao.resultado}
+                        onValueChange={(resultado) =>
+                            setNewInseminacao({ ...newInseminacao, resultado })
+                        }
+                    >
+                        <Picker.Item label="Pendente" value="pendente" />
+                        <Picker.Item label="Positiva (Prenha)" value="positiva" />
+                        <Picker.Item label="Negativa" value="negativa" />
+                    </Picker>
+                </View>
 
+                <Text style={appStyles.fieldLabel}>{speciesInfo.sireLabel} utilizado</Text>
                 <RenderInput
                     icon={"paw-outline"}
-                    placeholder={"Touro usado"}
-                    value={newInseminacao.touroUsadoInseminacao}
-                    setValue={(text) => setNewInseminacao({ ...newInseminacao, touroUsadoInseminacao: text })}
-
+                    placeholder={`Nome ou brinco do ${speciesInfo.sireLabel.toLowerCase()}`}
+                    value={newInseminacao.reprodutorUsado}
+                    setValue={(text) =>
+                        setNewInseminacao({ ...newInseminacao, reprodutorUsado: text })
+                    }
                 />
 
-                <View style={appStyles.modalActionsButtons}>
+                {!isEditing && Array.isArray(currentFarm?.estoque) && currentFarm.estoque.length > 0 ? (
+                    <>
+                        <Text style={appStyles.fieldLabel}>
+                            Baixa automática no estoque reprodutivo (opcional)
+                        </Text>
+                        <View style={appStyles.pickerContainer}>
+                            <Picker
+                                selectedValue={newInseminacao.itemEstoqueId || ""}
+                                onValueChange={(itemEstoqueId) => {
+                                    const chosen = currentFarm.estoque.find(
+                                        (x) => x.id === itemEstoqueId
+                                    );
+                                    setNewInseminacao({
+                                        ...newInseminacao,
+                                        itemEstoqueId,
+                                        reprodutorUsado:
+                                            !newInseminacao.reprodutorUsado && chosen
+                                                ? chosen.nome
+                                                : newInseminacao.reprodutorUsado,
+                                    });
+                                }}
+                            >
+                                <Picker.Item label="Sem baixa automática" value="" />
+                                {currentFarm.estoque.map((item) => (
+                                    <Picker.Item
+                                        key={item.id}
+                                        label={`${item.nome} (${item.quantidade} ${item.unidade})`}
+                                        value={item.id}
+                                    />
+                                ))}
+                            </Picker>
+                        </View>
+                    </>
+                ) : null}
 
+                <View style={appStyles.modalActionsButtons}>
                     <CustomButton
                         buttonText={"Cancelar"}
                         onPress={() => {
-                            setModalVisible(false)
+                            setModalVisible(false);
+                            resetForm();
                         }}
                         customTouchableStyle={appStyles.customTouchableStyleCancel}
                         customButtonStyle={appStyles.customButtonStyleCancel}
                     />
                     <CustomButton
-                        buttonText={!isEditing ? "Adicionar" : "Editar"}
+                        buttonText={!isEditing ? "Adicionar" : "Salvar"}
                         customTouchableStyle={appStyles.customTouchableStyleSubmit}
                         customButtonStyle={appStyles.customButtonStyleSubmit}
                         onPress={() => {
-                            !isEditing ? onSubmitAdd() : onSubmitEdit()
-                            setModalVisible(false)
+                            !isEditing ? onSubmitAdd() : onSubmitEdit();
                         }}
-
                     />
-
                 </View>
-
-
-
             </CustomModal>
         </View>
     );
 }
+
+const styles = StyleSheet.create({
+    speciesBanner: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        backgroundColor: palette.primarySoft,
+        borderWidth: 1,
+        borderColor: palette.primaryBorder,
+        borderRadius: radius.md,
+        padding: spacing.md,
+        marginBottom: spacing.md,
+    },
+    speciesBannerTitle: {
+        fontSize: 14,
+        fontWeight: "800",
+        color: palette.primaryDark,
+    },
+    speciesBannerSub: {
+        fontSize: 12,
+        fontWeight: "600",
+        color: palette.inkSecondary,
+        marginTop: 2,
+    },
+});

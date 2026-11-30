@@ -30,9 +30,19 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
 .env*.local
+
+# build artifacts
+*.apk
+*.aab
+*.ipa
 
 # typescript
 *.tsbuildinfo
+
+# .NET Marketplace API build artifacts
+marketplace-api/bin/
+marketplace-api/obj/
 
 app-example

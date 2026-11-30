@@ -1,0 +1,19 @@
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "FarmCare",
+        "supportEmail": "costalink12@gmail.com",
+        "authorizedRedirectUris": [
+          "https://tcc1-6eed7.firebaseapp.com/__/auth/handler",
+          "http://localhost:8081"
+        ]
+      }
+    }
+  }
+}

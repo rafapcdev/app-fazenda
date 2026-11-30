@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "myapp",
+    "scheme": "farmcare",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
@@ -25,7 +25,12 @@
     "web": {
       "bundler": "metro",
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/favicon.png",
+      "name": "FarmCare — Gestão da Exploração",
+      "shortName": "FarmCare",
+      "display": "standalone",
+      "themeColor": "#1F5E3B",
+      "backgroundColor": "#F3F7E3"
     },
     "plugins": [
       "expo-router",

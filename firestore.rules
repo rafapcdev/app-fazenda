@@ -1,0 +1,595 @@
+rules_version = '2';
+
+// =============================================================================
+// FarmCare — Cloud Firestore Security Rules (Prototype)
+// =============================================================================
+//
+// Assumed Data Model
+// -----------------------------------------------------------------------------
+//
+// 1. Collection: /users/{uid} (Profile, LGPD consent/retention & legacy arrays)
+//    Document ID: Firebase Auth UID ({uid})
+//    Access: Strict tenant isolation (owner read/create/update/delete; delete
+//            supports LGPD Art. 18, VI Right to Erasure)
+//    Fields:
+//      - nome: string (required, 0..120 chars; may be empty on fallback auto-init)
+//      - email: string (required, 0..254 chars; empty or valid email format)
+//      - criadoEm: timestamp | ISO date string (required on create, immutable on update)
+//      - atualizadoEm: timestamp | ISO date string (required)
+//      - fazendas: list (optional, legacy array, max 200 items)
+//      - animais: list (optional, legacy array, max 2000 items)
+//      - privacyPolicyVersion: string (optional, 1..32 chars; LGPD policy version)
+//      - consentAcceptedAt: timestamp | ISO date/datetime string (optional; LGPD consent timestamp)
+//      - thirdPartyNoticeAccepted: bool (optional; LGPD third-party data notice acknowledgement)
+//      - purgeAt: null | timestamp | ISO date/datetime string (optional/nullable; Firestore TTL retention)
+//
+// 2. Collection: /users/{uid}/farms/{farmId}
+//    Document ID: Client-generated UUID ({farmId})
+//    Access: Strict tenant isolation (owner read/create/update/delete; normal
+//            deletion uses soft-delete `deletedAt`, hard delete supports LGPD
+//            Art. 18, VI account erasure)
+//    Fields:
+//      - id: string (required, 1..128 chars, must equal {farmId}, immutable)
+//      - ownerId: string (required, must equal {uid}, immutable)
+//      - nome: string (required, 1..150 chars)
+//      - proprietario: string (required, 0..150 chars)
+//      - endereco: string (required, 0..300 chars)
+//      - email: string (required, 0..254 chars; empty or valid email format)
+//      - telefone: string (required, 0..30 chars)
+//      - schemaVersion: int (required, 1..100)
+//      - version: int (required, 1..1000000000, monotonic non-decreasing on update)
+//      - lastMutationId: string (required, 1..128 chars)
+//      - updatedAt: timestamp | ISO date/datetime string (required)
+//      - deletedAt: null | timestamp | ISO date/datetime string (optional/nullable)
+//
+// 3. Collection: /users/{uid}/farms/{farmId}/animals/{animalId}
+//    Document ID: Client-generated UUID ({animalId})
+//    Access: Strict tenant isolation (owner read/create/update/delete; normal
+//            deletion uses soft-delete `deletedAt`, hard delete supports LGPD
+//            Art. 18, VI account erasure)
+//    Fields:
+//      - id: string (required, 1..128 chars, must equal {animalId}, immutable)
+//      - farmId: string (required, must equal {farmId}, immutable)
+//      - especie: string (required, enum: bovino|bubalino|equino|suino|ovino|caprino|canino|ave|pato|felino|coelho|abelha|outro)
+//      - sexo: string (required, enum: F|M)
+//      - brinco: null | string (optional/nullable, 0..64 chars)
+//      - raca: null | string (optional/nullable, 0..100 chars)
+//      - nome: string (required, 1..150 chars)
+//      - dataNascimento: null | "" | ISO date/datetime string (optional/nullable)
+//      - pesoKg: number (required, 0..10000)
+//      - obs: string (required, 0..2000 chars)
+//      - cio: bool (required)
+//      - dataCio: null | "" | ISO date/datetime string (optional/nullable)
+//      - prenha: bool (required)
+//      - dataPrenha: null | "" | ISO date/datetime string (optional/nullable)
+//      - gestacaoDiasCustom: null | int (optional/nullable, 1..700)
+//      - schemaVersion: int (required, 1..100)
+//      - version: int (required, 1..1000000000, monotonic non-decreasing on update)
+//      - lastMutationId: string (required, 1..128 chars)
+//      - updatedAt: timestamp | ISO date/datetime string (required)
+//      - deletedAt: null | timestamp | ISO date/datetime string (optional/nullable)
+//
+// 4. Collection: /users/{uid}/farms/{farmId}/animals/{animalId}/inseminations/{inseminationId}
+//    Document ID: Client-generated UUID ({inseminationId})
+//    Access: Strict tenant isolation (owner read/create/update/delete; normal
+//            deletion uses soft-delete `deletedAt`, hard delete supports LGPD
+//            Art. 18, VI account erasure)
+//    Fields:
+//      - id: string (required, 1..128 chars, must equal {inseminationId}, immutable)
+//      - animalId: string (required, must equal {animalId}, immutable)
+//      - farmId: string (required, must equal {farmId}, immutable)
+//      - dataInseminacao: ISO date/datetime string (required, 10..40 chars)
+//      - dataConfirmacao: null | "" | ISO date/datetime string (optional/nullable)
+//      - dataPrevisaoParto: null | "" | ISO date/datetime string (optional/nullable)
+//      - tipoInseminacao: string (required, 1..60 chars)
+//      - reprodutorUsado: string (required, 0..150 chars)
+//      - resultado: string (required, enum: pendente|positiva|negativa)
+//      - schemaVersion: int (required, 1..100)
+//      - version: int (required, 1..1000000000, monotonic non-decreasing on update)
+//      - lastMutationId: string (required, 1..128 chars)
+//      - updatedAt: timestamp | ISO date/datetime string (required)
+//      - deletedAt: null | timestamp | ISO date/datetime string (optional/nullable)
+//
+// 5. Collection: /publicStores/{storeId} (Public Farm Online Storefront Catalog)
+//    Document ID: Store identifier ({storeId}, shared via direct QR Code / URL)
+//    Access: Direct-ID public `get` ONLY when `ativa == true` (or `resource == null`
+//            for clean not-found handling); owner `get`/`create`/`update`/`delete`;
+//            collection `list` explicitly DENIED (`allow list: if false`) to prevent
+//            enumeration/scraping.
+//    LGPD Minimization: Contains ONLY public commercial catalog fields; zero
+//                       private customer, animal, or owner PII.
+//    Fields:
+//      - id: string (required, 1..128 chars, must equal {storeId}, immutable)
+//      - ownerId: string (required, 1..128 chars, must equal auth.uid, immutable)
+//      - nome: string (required, 1..150 chars)
+//      - tipoCriadouro: string (optional, 0..60 chars)
+//      - descricao: string (optional, 0..600 chars)
+//      - cidade: string (optional, 0..160 chars)
+//      - whatsapp: string (optional, 0..30 chars; opt-in commercial contact)
+//      - ativa: bool (required)
+//      - produtos: list (required, max 200 items)
+//      - atualizadoEm: timestamp | ISO date/datetime string (required)
+//
+// Design Notes (Offline-First Sync):
+//   - Offline clients may queue mutations while disconnected and push them hours
+//     later (potentially concurrently), so timestamps validate type/ISO format
+//     rather than strict server-clock recency, and subcollection writes do not
+//     enforce cross-document exists() checks that could race during batch/parallel
+//     sync pushes.
+//   - Normal operational deletes use soft-delete tombstones (`deletedAt`) across
+//     devices; owner-scoped physical deletes (`allow delete: if isOwner(uid)`)
+//     are permitted to fulfill LGPD Art. 18, VI (Right to Erasure / Direito ao
+//     Esquecimento) during account deletion.
+//   - Both `create` and `update` execute full domain validators, supporting both
+//     standard writes and `setDoc(..., { merge: true })` upserts/soft deletes.
+// =============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // Generic Helper Functions
+    // =========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged(uid) {
+      return !('ownerId' in request.resource.data) ||
+        request.resource.data.ownerId == uid;
+    }
+
+    function uidNotModified() {
+      return !('ownerId' in request.resource.data) ||
+        request.resource.data.ownerId == resource.data.ownerId;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string &&
+        val.size() >= minLen &&
+        val.size() <= maxLen;
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isValidOptionalEmail(email) {
+      return email is string &&
+        (email == '' || isValidEmail(email));
+    }
+
+    // Validates ISO 8601 date (YYYY-MM-DD) or datetime (YYYY-MM-DDTHH:MM:SS...)
+    // Note: validates format and size only (not calendar logic such as Feb 31).
+    function isValidIsoDateString(val) {
+      return val is string &&
+        val.size() >= 10 &&
+        val.size() <= 40 &&
+        val.matches('^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})?)?$');
+    }
+
+    function isValidDateTimeValue(val) {
+      return val is timestamp || isValidIsoDateString(val);
+    }
+
+    function isValidList(val, maxSize) {
+      return val is list && val.size() <= maxSize;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        isBoundedString(data[field], minLen, maxLen);
+    }
+
+    function isValidOptionalNullableString(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalNullableDateString(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        data[field] == '' ||
+        isValidIsoDateString(data[field]);
+    }
+
+    function isValidOptionalNullableDateTime(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        isValidDateTimeValue(data[field]);
+    }
+
+    function isValidSyncMetadata(data) {
+      return data.schemaVersion is int &&
+        data.schemaVersion >= 1 &&
+        data.schemaVersion <= 100 &&
+        data.version is int &&
+        data.version >= 1 &&
+        data.version <= 1000000000 &&
+        isBoundedString(data.lastMutationId, 1, 128) &&
+        isValidDateTimeValue(data.updatedAt) &&
+        isValidOptionalNullableDateTime(data, 'deletedAt');
+    }
+
+    function isMonotonicVersionUpdate() {
+      return !('version' in resource.data) ||
+        request.resource.data.version >= resource.data.version;
+    }
+
+    // =========================================================================
+    // Domain Validators (Mandatory on BOTH create and update)
+    // =========================================================================
+
+    function isValidUserProfile(data) {
+      let allowedFields = [
+        'nome',
+        'email',
+        'criadoEm',
+        'atualizadoEm',
+        'fazendas',
+        'animais',
+        'privacyPolicyVersion',
+        'consentAcceptedAt',
+        'thirdPartyNoticeAccepted',
+        'purgeAt'
+      ];
+      let requiredFields = ['nome', 'email', 'atualizadoEm'];
+
+      return hasOnlyAllowedFields(data, allowedFields) &&
+        hasRequiredFields(data, requiredFields) &&
+        isBoundedString(data.nome, 0, 120) &&
+        isValidOptionalEmail(data.email) &&
+        isValidDateTimeValue(data.atualizadoEm) &&
+        (!('criadoEm' in data) || isValidDateTimeValue(data.criadoEm)) &&
+        (!('fazendas' in data) || isValidList(data.fazendas, 200)) &&
+        (!('animais' in data) || isValidList(data.animais, 2000)) &&
+        (!('privacyPolicyVersion' in data) ||
+          isBoundedString(data.privacyPolicyVersion, 1, 32)) &&
+        (!('consentAcceptedAt' in data) ||
+          isValidDateTimeValue(data.consentAcceptedAt)) &&
+        (!('thirdPartyNoticeAccepted' in data) ||
+          data.thirdPartyNoticeAccepted is bool) &&
+        isValidOptionalNullableDateTime(data, 'purgeAt');
+    }
+
+    function isValidFarm(data, uid, farmId) {
+      let allowedFields = [
+        'id',
+        'ownerId',
+        'nome',
+        'proprietario',
+        'endereco',
+        'email',
+        'telefone',
+        'schemaVersion',
+        'version',
+        'lastMutationId',
+        'updatedAt',
+        'deletedAt'
+      ];
+      let requiredFields = [
+        'id',
+        'ownerId',
+        'nome',
+        'proprietario',
+        'endereco',
+        'email',
+        'telefone',
+        'schemaVersion',
+        'version',
+        'lastMutationId',
+        'updatedAt'
+      ];
+
+      return hasOnlyAllowedFields(data, allowedFields) &&
+        hasRequiredFields(data, requiredFields) &&
+        isBoundedString(data.id, 1, 128) &&
+        data.id == farmId &&
+        isBoundedString(data.ownerId, 1, 128) &&
+        data.ownerId == uid &&
+        isBoundedString(data.nome, 1, 150) &&
+        isBoundedString(data.proprietario, 0, 150) &&
+        isBoundedString(data.endereco, 0, 300) &&
+        isValidOptionalEmail(data.email) &&
+        isBoundedString(data.telefone, 0, 30) &&
+        isValidSyncMetadata(data);
+    }
+
+    function isValidAnimal(data, farmId, animalId) {
+      let allowedFields = [
+        'id',
+        'farmId',
+        'especie',
+        'sexo',
+        'brinco',
+        'raca',
+        'nome',
+        'dataNascimento',
+        'pesoKg',
+        'obs',
+        'cio',
+        'dataCio',
+        'prenha',
+        'dataPrenha',
+        'gestacaoDiasCustom',
+        'schemaVersion',
+        'version',
+        'lastMutationId',
+        'updatedAt',
+        'deletedAt'
+      ];
+      let requiredFields = [
+        'id',
+        'farmId',
+        'especie',
+        'sexo',
+        'nome',
+        'pesoKg',
+        'obs',
+        'cio',
+        'prenha',
+        'schemaVersion',
+        'version',
+        'lastMutationId',
+        'updatedAt'
+      ];
+      let validSpecies = [
+        'bovino',
+        'bubalino',
+        'equino',
+        'suino',
+        'ovino',
+        'caprino',
+        'canino',
+        'ave',
+        'pato',
+        'felino',
+        'coelho',
+        'abelha',
+        'outro'
+      ];
+
+      return hasOnlyAllowedFields(data, allowedFields) &&
+        hasRequiredFields(data, requiredFields) &&
+        isBoundedString(data.id, 1, 128) &&
+        data.id == animalId &&
+        isBoundedString(data.farmId, 1, 128) &&
+        data.farmId == farmId &&
+        data.especie in validSpecies &&
+        data.sexo in ['F', 'M'] &&
+        isValidOptionalNullableString(data, 'brinco', 64) &&
+        isValidOptionalNullableString(data, 'raca', 100) &&
+        isBoundedString(data.nome, 1, 150) &&
+        isValidOptionalNullableDateString(data, 'dataNascimento') &&
+        data.pesoKg is number &&
+        data.pesoKg >= 0 &&
+        data.pesoKg <= 10000 &&
+        isBoundedString(data.obs, 0, 2000) &&
+        data.cio is bool &&
+        isValidOptionalNullableDateString(data, 'dataCio') &&
+        data.prenha is bool &&
+        isValidOptionalNullableDateString(data, 'dataPrenha') &&
+        (!('gestacaoDiasCustom' in data) ||
+          data.gestacaoDiasCustom == null ||
+          (data.gestacaoDiasCustom is int &&
+           data.gestacaoDiasCustom >= 1 &&
+           data.gestacaoDiasCustom <= 700)) &&
+        isValidSyncMetadata(data);
+    }
+
+    function isValidInsemination(data, farmId, animalId, inseminationId) {
+      let allowedFields = [
+        'id',
+        'animalId',
+        'farmId',
+        'dataInseminacao',
+        'dataConfirmacao',
+        'dataPrevisaoParto',
+        'tipoInseminacao',
+        'reprodutorUsado',
+        'resultado',
+        'schemaVersion',
+        'version',
+        'lastMutationId',
+        'updatedAt',
+        'deletedAt'
+      ];
+      let requiredFields = [
+        'id',
+        'animalId',
+        'farmId',
+        'dataInseminacao',
+        'tipoInseminacao',
+        'reprodutorUsado',
+        'resultado',
+        'schemaVersion',
+        'version',
+        'lastMutationId',
+        'updatedAt'
+      ];
+
+      return hasOnlyAllowedFields(data, allowedFields) &&
+        hasRequiredFields(data, requiredFields) &&
+        isBoundedString(data.id, 1, 128) &&
+        data.id == inseminationId &&
+        isBoundedString(data.animalId, 1, 128) &&
+        data.animalId == animalId &&
+        isBoundedString(data.farmId, 1, 128) &&
+        data.farmId == farmId &&
+        isValidIsoDateString(data.dataInseminacao) &&
+        isValidOptionalNullableDateString(data, 'dataConfirmacao') &&
+        isValidOptionalNullableDateString(data, 'dataPrevisaoParto') &&
+        isBoundedString(data.tipoInseminacao, 1, 60) &&
+        isBoundedString(data.reprodutorUsado, 0, 150) &&
+        data.resultado in ['pendente', 'positiva', 'negativa'] &&
+        isValidSyncMetadata(data);
+    }
+
+    function isValidPublicStore(data, storeId) {
+      let allowedFields = [
+        'id',
+        'ownerId',
+        'nome',
+        'tipoCriadouro',
+        'descricao',
+        'cidade',
+        'whatsapp',
+        'ativa',
+        'produtos',
+        'atualizadoEm'
+      ];
+      let requiredFields = [
+        'id',
+        'ownerId',
+        'nome',
+        'ativa',
+        'produtos',
+        'atualizadoEm'
+      ];
+
+      return hasOnlyAllowedFields(data, allowedFields) &&
+        hasRequiredFields(data, requiredFields) &&
+        isBoundedString(data.id, 1, 128) &&
+        data.id == storeId &&
+        isBoundedString(data.ownerId, 1, 128) &&
+        isBoundedString(data.nome, 1, 150) &&
+        isValidOptionalString(data, 'tipoCriadouro', 0, 60) &&
+        isValidOptionalString(data, 'descricao', 0, 600) &&
+        isValidOptionalString(data, 'cidade', 0, 160) &&
+        isValidOptionalString(data, 'whatsapp', 0, 30) &&
+        data.ativa is bool &&
+        isValidList(data.produtos, 200) &&
+        isValidDateTimeValue(data.atualizadoEm);
+    }
+
+    // =========================================================================
+    // Collection Rules
+    // =========================================================================
+
+    match /users/{uid} {
+      // Strictly isolate user PII and legacy arrays to the authenticated owner
+      allow read: if isOwner(uid);
+
+      allow create: if isOwner(uid) &&
+        isValidUserProfile(request.resource.data) &&
+        'criadoEm' in request.resource.data;
+
+      allow update: if isOwner(uid) &&
+        isValidUserProfile(request.resource.data) &&
+        (!('criadoEm' in resource.data) ||
+          areImmutableFieldsUnchanged(['criadoEm']));
+
+      // Allow owner to permanently delete profile (LGPD Art. 18, VI — Right to Erasure)
+      allow delete: if isOwner(uid);
+
+      // -----------------------------------------------------------------------
+      // Versioned Subcollection: Farms
+      // -----------------------------------------------------------------------
+      match /farms/{farmId} {
+        allow read: if isOwner(uid);
+
+        allow create: if isOwner(uid) &&
+          uidUnchanged(uid) &&
+          isValidFarm(request.resource.data, uid, farmId);
+
+        allow update: if isOwner(uid) &&
+          uidNotModified() &&
+          areImmutableFieldsUnchanged(['id', 'ownerId']) &&
+          isMonotonicVersionUpdate() &&
+          isValidFarm(request.resource.data, uid, farmId);
+
+        // Soft deletes use `deletedAt`; owner hard delete supports LGPD Art. 18, VI erasure
+        allow delete: if isOwner(uid);
+
+        // ---------------------------------------------------------------------
+        // Versioned Subcollection: Animals
+        // ---------------------------------------------------------------------
+        match /animals/{animalId} {
+          allow read: if isOwner(uid);
+
+          allow create: if isOwner(uid) &&
+            isValidAnimal(request.resource.data, farmId, animalId);
+
+          allow update: if isOwner(uid) &&
+            areImmutableFieldsUnchanged(['id', 'farmId']) &&
+            isMonotonicVersionUpdate() &&
+            isValidAnimal(request.resource.data, farmId, animalId);
+
+          // Soft deletes use `deletedAt`; owner hard delete supports LGPD Art. 18, VI erasure
+          allow delete: if isOwner(uid);
+
+          // -------------------------------------------------------------------
+          // Versioned Subcollection: Inseminations
+          // -------------------------------------------------------------------
+          match /inseminations/{inseminationId} {
+            allow read: if isOwner(uid);
+
+            allow create: if isOwner(uid) &&
+              isValidInsemination(request.resource.data, farmId, animalId, inseminationId);
+
+            allow update: if isOwner(uid) &&
+              areImmutableFieldsUnchanged(['id', 'farmId', 'animalId']) &&
+              isMonotonicVersionUpdate() &&
+              isValidInsemination(request.resource.data, farmId, animalId, inseminationId);
+
+            // Soft deletes use `deletedAt`; owner hard delete supports LGPD Art. 18, VI erasure
+            allow delete: if isOwner(uid);
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // Public Farm Online Storefront Catalog (LGPD-Minimalist, Direct-ID Only)
+    // =========================================================================
+    match /publicStores/{storeId} {
+      // Allow direct get by storeId (QR Code / URL) when active, non-existent,
+      // or owned by the authenticated caller; deny collection listing/scraping.
+      allow get: if resource == null ||
+        resource.data.ativa == true ||
+        (isAuthenticated() && resource.data.ownerId == request.auth.uid);
+
+      allow list: if false;
+
+      allow create: if isAuthenticated() &&
+        request.resource.data.ownerId == request.auth.uid &&
+        isValidPublicStore(request.resource.data, storeId);
+
+      allow update: if isAuthenticated() &&
+        resource.data.ownerId == request.auth.uid &&
+        request.resource.data.ownerId == resource.data.ownerId &&
+        areImmutableFieldsUnchanged(['id', 'ownerId']) &&
+        isValidPublicStore(request.resource.data, storeId);
+
+      allow delete: if isAuthenticated() &&
+        resource.data.ownerId == request.auth.uid;
+    }
+
+    // =========================================================================
+    // Default Deny All Other Paths
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

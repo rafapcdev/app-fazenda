@@ -1,16 +1,16 @@
 import { Stack } from "expo-router";
-import { headerStyles } from "@/styles/app";
+import { headerStyles, palette } from "@/styles/app";
 
-
-export default function LoginLayout(){
-    return <Stack 
+export default function LoginLayout() {
+    return (
+        <Stack
             screenOptions={{
-                title: "Login",
-                headerTitleAlign: "center",
-                headerBackButtonMenuEnabled: false,
-                headerStyle: headerStyles.header,
-                headerTintColor:headerStyles.header.color,
-                statusBarBackgroundColor:headerStyles.statusbar.backgroundColor,
+                headerShown: false,
+                statusBarBackgroundColor: headerStyles.statusbar.backgroundColor,
+                animation: "fade",
+                animationDuration: 240,
+                contentStyle: { backgroundColor: palette.canvas },
             }}
         />
+    );
 }

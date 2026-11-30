@@ -1,32 +1,59 @@
-import {TouchableOpacity, Text, StyleSheet} from "react-native"
+import { Text, StyleSheet, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import AnimatedPressable from "./ui/AnimatedPressable";
+import { palette, radius } from "../styles/theme";
 
-export default function CustomButton( {onPress ,onPressIn,buttonText, customTouchableStyle, customButtonStyle} ) {
+export default function CustomButton({
+    onPress,
+    onPressIn,
+    buttonText,
+    icon,
+    iconColor,
+    customTouchableStyle,
+    customButtonStyle,
+    disabled = false,
+}) {
     return (
-        <TouchableOpacity
+        <AnimatedPressable
             style={[styles.button, customTouchableStyle]}
             onPress={onPress}
             onPressIn={onPressIn}
+            disabled={disabled}
+            haptic
         >
-            <Text style={[styles.buttonText, { paddingHorizontal: 10 }, customButtonStyle]}> {buttonText} </Text>
-        </TouchableOpacity>
-    )
+            <View style={styles.content}>
+                {icon ? (
+                    <Ionicons
+                        name={icon}
+                        size={18}
+                        color={iconColor || customButtonStyle?.color || palette.inkInverse}
+                        style={{ marginRight: 6 }}
+                    />
+                ) : null}
+                <Text style={[styles.buttonText, customButtonStyle]}>{buttonText}</Text>
+            </View>
+        </AnimatedPressable>
+    );
 }
 
 const styles = StyleSheet.create({
     button: {
-        backgroundColor: "#6c63ff",
-        paddingVertical: 14,
-        borderRadius: 12,
+        backgroundColor: palette.primary,
+        paddingVertical: 13,
+        paddingHorizontal: 16,
+        borderRadius: radius.md,
         alignItems: "center",
-        marginTop: 8,
+        justifyContent: "center",
+        marginTop: 6,
     },
-    cancelButton: {
-        backgroundColor: "#fff",
-        borderWidth: 1,
-        borderColor: "#ff4d4d",
+    content: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
     },
     buttonText: {
-        fontSize: 16,
-        fontWeight: "600",
+        fontSize: 15,
+        fontWeight: "700",
+        color: palette.inkInverse,
     },
-})
+});

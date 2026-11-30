@@ -1,222 +1,268 @@
 import { StyleSheet } from "react-native";
+import { palette, radius, shadows, spacing } from "./theme";
+
+export { palette, spacing, radius, shadows } from "./theme";
 
 export const headerStyles = StyleSheet.create({
     header: {
-        backgroundColor: '#BBD8A3',
-        color: "white",
+        backgroundColor: palette.primary,
+        color: palette.inkInverse,
     },
     statusbar: {
-        backgroundColor: "#E9F5BE",
+        backgroundColor: palette.primaryDark,
     },
     logout: {
         customTouchableStyle: {
-            backgroundColor: "#D37676",
-            borderRadius: 20,
-            marginBottom: "10%"
+            backgroundColor: "rgba(255, 255, 255, 0.16)",
+            borderRadius: radius.pill,
+            paddingVertical: 6,
+            paddingHorizontal: 12,
+            marginTop: 0,
+            marginRight: 4,
+            borderWidth: 1,
+            borderColor: "rgba(255, 255, 255, 0.28)",
         },
         customButtonStyle: {
-            color: "#fff",
-            fontSize: 12,
+            color: palette.inkInverse,
+            fontSize: 13,
+            fontWeight: "700",
         },
-    }
-   
+    },
 });
 
 export const appStyles = StyleSheet.create({
     container: {
         flex: 1,
+        backgroundColor: palette.canvas,
+        paddingHorizontal: spacing.lg,
+        paddingTop: spacing.md,
+    },
+    centeredContainer: {
+        flex: 1,
         justifyContent: "center",
-        backgroundColor: "#F3F7E3",
-        paddingVertical: 20,
-        paddingHorizontal: 16,
+        alignItems: "center",
+        backgroundColor: palette.canvas,
+        paddingHorizontal: spacing.xl,
     },
     customTouchableStyleCancel: {
-        backgroundColor: "#fff",
-        borderWidth: 1,
-        borderColor: "#A94442",
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.1,
-        shadowRadius: 2,
-        elevation: 2,
+        backgroundColor: palette.surface,
+        borderWidth: 1.5,
+        borderColor: palette.borderStrong,
+        flex: 1,
+    },
+    customButtonStyleCancel: {
+        color: palette.inkSecondary,
+        fontSize: 15,
+        fontWeight: "700",
+        textAlign: "center",
+    },
+    customTouchableStyleSubmit: {
+        backgroundColor: palette.primary,
+        flex: 1,
+    },
+    customButtonStyleSubmit: {
+        color: palette.inkInverse,
+        fontSize: 15,
+        fontWeight: "700",
+        textAlign: "center",
     },
     modalActionsButtons: {
         flexDirection: "row",
-        justifyContent: "space-around",
-        marginTop: 24,
-        gap: 12,
+        justifyContent: "space-between",
+        marginTop: spacing.xl,
+        gap: spacing.md,
     },
-    customButtonStyleCancel: {
-        color: "#f44336",
-        fontSize: 16,
-        fontWeight: "500",
-        textAlign: "center"
-    },
-    customTouchableStyleSubmit: {
-        backgroundColor: "#6DA34D",
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.1,
-        shadowRadius: 2,
-        elevation: 2,
-    },
-    customButtonStyleSubmit: {
-        color: "#fff",
-        fontSize: 16,
-        fontWeight: "500",
-        textAlign: "center"
-    },
-    // Modals
+    // Modals (Bottom-sheet / Card moderno)
     modalOverlay: {
         flex: 1,
-        backgroundColor: "rgba(0,0,0,0.5)",
-        justifyContent: "center",
-        alignItems: "center",
+        backgroundColor: palette.overlay,
+        justifyContent: "flex-end",
     },
     modalContent: {
-        backgroundColor: "#FEFAE0",
-        borderRadius: 20,
-        padding: 20,
-        width: "85%",
-        boxShadow: "0px 2px 5px rgba(0, 0, 0, 0.3)",
-        elevation: 5,
+        backgroundColor: palette.surface,
+        borderTopLeftRadius: radius.xl,
+        borderTopRightRadius: radius.xl,
+        paddingHorizontal: spacing.xl,
+        paddingTop: spacing.md,
+        paddingBottom: spacing.xxl,
+        width: "100%",
+        maxWidth: 620,
+        alignSelf: "center",
+        maxHeight: "90%",
+        ...shadows.modal,
+    },
+    modalHandle: {
+        width: 44,
+        height: 5,
+        borderRadius: radius.pill,
+        backgroundColor: palette.borderStrong,
+        alignSelf: "center",
+        marginBottom: spacing.md,
+    },
+    modalHeaderRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        marginBottom: spacing.lg,
     },
     modalTitle: {
         fontSize: 20,
-        fontWeight: "bold",
-        marginBottom: 10,
-        textAlign: "center",
+        fontWeight: "800",
+        color: palette.ink,
+        letterSpacing: -0.3,
+    },
+    fieldLabel: {
+        fontSize: 13,
+        fontWeight: "700",
+        color: palette.inkSecondary,
+        marginBottom: 6,
+        marginTop: 2,
     },
     inputContainer: {
         flexDirection: "row",
         alignItems: "center",
-        borderWidth: 1,
-        borderColor: "#BDB76B",
-        borderRadius: 12,
-        backgroundColor: "#fff",
-        paddingHorizontal: 12,
-        marginBottom: 16,
+        borderWidth: 1.5,
+        borderColor: palette.border,
+        borderRadius: radius.md,
+        backgroundColor: palette.surface,
+        paddingHorizontal: spacing.md,
+        marginBottom: spacing.md,
+        minHeight: 50,
+    },
+    inputContainerFocused: {
+        borderColor: palette.primaryLight,
+        backgroundColor: "#FBFEFC",
     },
     inputIcon: {
-        marginRight: 8,
+        marginRight: spacing.sm,
     },
     input: {
         flex: 1,
-        height: 50,
-        fontSize: 16,
-        color: "#333",
-        paddingHorizontal: 20,
-        borderRadius: 20,
+        height: 48,
+        fontSize: 15,
+        color: palette.ink,
+        paddingHorizontal: 4,
     },
-})
+    pickerContainer: {
+        borderWidth: 1.5,
+        borderColor: palette.border,
+        borderRadius: radius.md,
+        backgroundColor: palette.surface,
+        marginBottom: spacing.md,
+        overflow: "hidden",
+    },
+});
 
 export const floatButtonStyles = StyleSheet.create({
     buttonContainer: {
         position: "absolute",
-        bottom: 20,
+        bottom: 24,
         right: 20,
-        backgroundColor: "#90C67C",
-        borderRadius: 50,
+        backgroundColor: palette.primary,
+        borderRadius: radius.pill,
         width: 60,
         height: 60,
-        margin: 10,
         alignItems: "center",
         justifyContent: "center",
-        elevation: 5,
-        boxShadow: "0px 2px 3px rgba(0, 0, 0, 0.3)",
-        zIndex: 10,
+        zIndex: 20,
+        ...shadows.floating,
     },
     iconButton: {
-        fontSize: 30,
-        color: "#fff",
-    }
-})
+        fontSize: 28,
+        color: palette.inkInverse,
+    },
+});
 
 export const cardStyles = StyleSheet.create({
     card: {
-        backgroundColor: "#E6F0DA",
-        padding: 20,
-        marginVertical: 10,
-        borderRadius: 16,
+        backgroundColor: palette.surface,
+        padding: spacing.lg,
+        marginBottom: spacing.md,
+        borderRadius: radius.lg,
+        borderWidth: 1,
+        borderColor: palette.border,
         width: "100%",
-        boxShadow: "0px 2px 4px rgba(0, 0, 0, 0.1)",
-        elevation: 3,
+        ...shadows.card,
     },
     cardIcons: {
         flexDirection: "row",
-        justifyContent: "space-between", // Isso separa os grupos
+        justifyContent: "space-between",
+        alignItems: "center",
         width: "100%",
-        marginBottom: 10,
+        marginBottom: spacing.sm,
     },
     cardIconsGroup: {
         flexDirection: "row",
-        gap: 15,
+        gap: 12,
     },
     cardWhatsappIcon: {
-        fontSize: 26,
-        color: "#6F826A",
+        fontSize: 22,
+        color: palette.whatsapp,
     },
     cardEmailIcon: {
-        fontSize: 26,
-        color: "#5C7285",
+        fontSize: 22,
+        color: palette.email,
     },
     cardEditIcon: {
-        fontSize: 26,
-        color: "orange",
+        fontSize: 20,
+        color: palette.warning,
     },
     cardDeletIcon: {
-        fontSize: 26,
-        color: "red",
+        fontSize: 20,
+        color: palette.danger,
     },
     cardTitle: {
         justifyContent: "center",
-        alignItems: "center",
+        alignItems: "flex-start",
+        marginBottom: 4,
     },
     cardTitleText: {
-        fontSize: 20,
-        fontWeight: "bold",
-        color: "#2F4F4F",
-        marginBottom: 6,
-        alignItems: "center"
+        fontSize: 18,
+        fontWeight: "800",
+        color: palette.ink,
     },
     cardText: {
-        fontSize: 16,
-        color: "#3F704D",
-        marginBottom: 6,
-    }
-})
+        fontSize: 14,
+        color: palette.inkSecondary,
+        marginBottom: 4,
+        lineHeight: 20,
+    },
+});
 
 export const tabViewStyles = StyleSheet.create({
     indicatorStyle: {
-        backgroundColor: "#6DA34D",
+        backgroundColor: palette.inkInverse,
+        height: 3,
+        borderRadius: 2,
     },
     tabBarStyle: {
-        backgroundColor: "#6F826A",
+        backgroundColor: palette.primary,
+        elevation: 2,
     },
     labelStyle: {
-        color: "#000",
-        fontWeight: "bold",
-    }
-
-})
+        color: palette.inkInverse,
+        fontWeight: "700",
+        fontSize: 13,
+        textTransform: "none",
+    },
+});
 
 export const buttonStatusAnimalStyle = {
     customTouchableStyle: {
-        backgroundColor: "#4682B4",
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.1,
-        shadowRadius: 2,
-        elevation: 2,
+        backgroundColor: palette.primarySoft,
+        borderWidth: 1.5,
+        borderColor: palette.primaryBorder,
+        flex: 1,
     },
     customButtonStyle: {
-        color: "#fff",
-        fontSize: 16,
-        fontWeight: "500",
-        textAlign: "center"
-    }
+        color: palette.primaryDark,
+        fontSize: 14,
+        fontWeight: "700",
+        textAlign: "center",
+    },
 };
 
 export const colors = {
-    inputIcon: "#4682B4",
-}
+    inputIcon: palette.primaryLight,
+    ...palette,
+};

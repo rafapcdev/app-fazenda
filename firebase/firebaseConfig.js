@@ -1,23 +1,40 @@
-import { initializeApp } from "firebase/app";
-import { initializeAuth } from "firebase/auth";
-import { getReactNativePersistence } from '@firebase/auth/dist/rn/index.js';
+import { Platform } from "react-native";
+import { initializeApp, getApps, getApp } from "firebase/app";
+import { getAuth, initializeAuth } from "firebase/auth";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getFirestore } from "firebase/firestore";
 
 const firebaseConfig = {
-    apiKey: "AIzaSyAUsAwgXakyKIRxQrMWH0JgD3A66ugXZxE",
-    authDomain: "app-fazenda-7177d.firebaseapp.com",
-    projectId: "app-fazenda-7177d",
-    storageBucket: "app-fazenda-7177d.firebasestorage.app",
-    messagingSenderId: "1015528821359",
-    appId: "1:1015528821359:web:bd63615a48fea98de3b39a",
-    measurementId: "G-6HJ773KSJC",
+    apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY || "demo-api-key",
+    authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || "demo.firebaseapp.com",
+    projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID || "demo-project",
+    storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET || "demo.firebasestorage.app",
+    messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "000000000000",
+    appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID || "1:000000000000:web:demo",
+    measurementId: process.env.EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID || "",
 };
 
-export const app = initializeApp(firebaseConfig);
+export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
-export const auth = initializeAuth(app, {
-    persistence: getReactNativePersistence(AsyncStorage),
-});
+function createPlatformAuth() {
+    if (Platform.OS === "web") {
+        return getAuth(app);
+    }
 
+    try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const rnAuth = require("@firebase/auth/dist/rn/index.js");
+        if (rnAuth?.getReactNativePersistence) {
+            return initializeAuth(app, {
+                persistence: rnAuth.getReactNativePersistence(AsyncStorage),
+            });
+        }
+    } catch {
+        // Fallback seguro caso já inicializado (Hot Reload) ou ambiente de teste
+    }
+
+    return getAuth(app);
+}
+
+export const auth = createPlatformAuth();
 export const db = getFirestore(app);

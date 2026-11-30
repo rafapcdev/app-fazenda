@@ -1,40 +1,61 @@
-import { Stack, useRouter, useRootNavigationState } from "expo-router";
+import { Stack } from "expo-router";
 import { AuthProvider } from "../contexts/AuthContext";
 import AuthWrapper from "../components/AuthWrapper";
 import LogoutButton from "../components/LogoutButton";
-import { headerStyles } from "@/styles/app";
-import { useEffect, useRef } from "react";
+import { headerStyles, palette } from "@/styles/app";
 
 export default function RootLayout() {
-  
-  // const router = useRouter();
-  // const navigationState = useRootNavigationState();
-  // const hasRedirected = useRef(false); // 👈 pra evitar múltiplos redirects
-
-  // useEffect(() => {
-  //   if (!navigationState?.key || hasRedirected.current) return;
-
-  //   hasRedirected.current = true; // marca que já redirecionou
-  //   router.replace("/test");
-  // }, [navigationState]);
-
- 
-  return (
-    <AuthProvider>
-      <AuthWrapper>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            headerTitleAlign: "center",
-            headerRight: () => <LogoutButton />,
-            headerStyle: headerStyles.header,
-            headerTintColor:headerStyles.header.color,
-            statusBarBackgroundColor:headerStyles.statusbar.backgroundColor,
-
-          }}
-        />
-      </AuthWrapper>
-    </AuthProvider>
-  );
+    return (
+        <AuthProvider>
+            <AuthWrapper>
+                <Stack
+                    screenOptions={{
+                        headerShown: false,
+                        headerTitleAlign: "center",
+                        headerRight: () => <LogoutButton />,
+                        headerStyle: headerStyles.header,
+                        headerTintColor: headerStyles.header.color,
+                        statusBarBackgroundColor: headerStyles.statusbar.backgroundColor,
+                        animation: "slide_from_right",
+                        animationDuration: 260,
+                        gestureEnabled: true,
+                        contentStyle: { backgroundColor: palette.canvas },
+                    }}
+                >
+                    <Stack.Screen
+                        name="login"
+                        options={{ animation: "fade", animationDuration: 240 }}
+                    />
+                    <Stack.Screen
+                        name="index"
+                        options={{ animation: "fade", animationDuration: 240 }}
+                    />
+                    <Stack.Screen
+                        name="animals"
+                        options={{ animation: "slide_from_right", animationDuration: 260 }}
+                    />
+                    <Stack.Screen
+                        name="inseminacao"
+                        options={{ animation: "slide_from_right", animationDuration: 260 }}
+                    />
+                    <Stack.Screen
+                        name="privacy"
+                        options={{ animation: "slide_from_bottom", animationDuration: 280 }}
+                    />
+                    <Stack.Screen
+                        name="loja"
+                        options={{ animation: "slide_from_right", animationDuration: 260 }}
+                    />
+                    <Stack.Screen
+                        name="ferramentas"
+                        options={{ animation: "slide_from_right", animationDuration: 260 }}
+                    />
+                    <Stack.Screen
+                        name="assistente"
+                        options={{ animation: "slide_from_right", animationDuration: 260 }}
+                    />
+                </Stack>
+            </AuthWrapper>
+        </AuthProvider>
+    );
 }
-
