@@ -265,20 +265,21 @@ erDiagram
 
 ---
 
-## 10. Esqueleto Inicial Criado no Repositório
+## 10. Organização em 2 Repositórios no GitHub
+
+- **App Mobile/Web (Expo + Firebase):** `https://github.com/rafapcdev/app-fazenda`
+- **Backend Marketplace (C# .NET 8 + PostgreSQL/PostGIS):** `https://github.com/rafapcdev/farmcare-marketplace-api`
 
 ```text
-app-fazenda/
-├── marketplace-api/                         # Backend Oficial em C# (.NET 8)
-│   ├── Dockerfile                           # Multi-stage Linux leve p/ Google Cloud Run
-│   ├── docker-compose.yml                   # PostgreSQL 16 + PostGIS local em 1 comando
-│   ├── FarmCare.Marketplace.Api.csproj      # EF Core, Npgsql/PostGIS, FirebaseAdmin, QuestPDF
-│   ├── Program.cs                           # Minimal API + Swagger + /health + /eligibility/check
-│   ├── Domain/
-│   │   ├── MarketplaceEntities.cs           # Entidades com decimal (128-bit) e Ledger ACID
-│   │   └── SanitaryEligibilityService.cs    # Trava sanitária, idade mín., anti-silvestre e Selos
-│   └── Payments/
-│       └── IPaymentGatewayAdapter.cs        # Contrato de Split, Custódia 2 estágios e Mumbuca
-└── docs/
-    └── MARKETPLACE_ARCHITECTURE.md          # Este documento
+farmcare-marketplace-api/                    # Repositório dedicado (C# .NET 8)
+├── Dockerfile                               # Multi-stage Linux leve p/ Google Cloud Run
+├── docker-compose.yml                       # PostgreSQL 16 + PostGIS local em 1 comando
+├── FarmCare.Marketplace.Api.csproj          # EF Core, Npgsql/PostGIS, FirebaseAdmin, QuestPDF
+├── Program.cs                               # Minimal API + Swagger + /health + /eligibility/check
+├── Domain/
+│   ├── MarketplaceEntities.cs               # Entidades com decimal (128-bit) e Ledger ACID
+│   └── SanitaryEligibilityService.cs        # Trava sanitária, idade mín., anti-silvestre e Selos
+├── Payments/
+│   └── IPaymentGatewayAdapter.cs            # Contrato de Split, Custódia 2 estágios e Mumbuca
+└── .github/workflows/ci-dotnet.yml          # Build & validação automática .NET 8 no GitHub Actions
 ```
