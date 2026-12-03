@@ -28,9 +28,8 @@ import MarketWeatherBar from "../components/ui/MarketWeatherBar";
 import { PageTransition, StaggeredItem } from "../components/ui/PageTransition";
 import { lookupViaCep, formatCep } from "../src/services/externalApis";
 import { usePagination } from "../hooks/usePagination";
-import { db } from "@/firebase/firebaseConfig";
 import { useAuth } from "@/contexts/AuthContext";
-import { doc, getDoc, setDoc, updateDoc, arrayUnion } from "firebase/firestore";
+import { accountRef, readAccount, updateAccount, appendEntities } from "@/src/offline/runtimeSync";
 import "react-native-get-random-values";
 import { v4 } from "uuid";
 import { AlertMessage, ConfirmAction } from "@/functions/Alert";
@@ -77,7 +76,7 @@ const RURAL_TYPES = new Set([
 export default function Index() {
     const router = useRouter();
     const navigation = useNavigation();
-    const { user, loading } = useAuth();
+    const { user, loading, dataVersion } = useAuth();
     const { width } = useWindowDimensions();
     const isDesktop = width >= 768;
 
@@ -120,25 +119,8 @@ export default function Index() {
 
             if (!isPullRefresh) setDataLoading(true);
             try {
-                const userDoc = doc(db, "users", user.uid);
-                const userSnapshot = await getDoc(userDoc);
-
-                if (!userSnapshot.exists()) {
-                    const initialProfile = {
-                        nome: user.displayName || "",
-                        email: user.email || "",
-                        fazendas: [],
-                        animais: [],
-                        criadoEm: new Date(),
-                        atualizadoEm: new Date(),
-                    };
-                    await setDoc(userDoc, initialProfile);
-
-                    setUserProfile(initialProfile);
-                    setFarms([]);
-                    setAnimals([]);
-                    return;
-                }
+                const userDoc = accountRef(user.uid);
+                const userSnapshot = await readAccount(userDoc);
 
                 const userData = userSnapshot.data();
                 setUserProfile(userData);
@@ -161,7 +143,7 @@ export default function Index() {
             headerShown: true,
         });
         fetchData();
-    }, [user, navigation, fetchData]);
+    }, [user, navigation, fetchData, dataVersion]);
 
     const displayName = useMemo(() => {
         const raw =
@@ -332,9 +314,9 @@ export default function Index() {
             if (!checkFormFarm(newFarm)) return;
 
             setSubmittingFarm(true);
-            const userDoc = doc(db, "users", user.uid);
-            await updateDoc(userDoc, {
-                fazendas: arrayUnion(newFarm),
+            const userDoc = accountRef(user.uid);
+            await updateAccount(userDoc, {
+                fazendas: appendEntities(newFarm),
                 atualizadoEm: new Date(),
             });
 
@@ -393,8 +375,8 @@ export default function Index() {
                 farm.id === editFarmId ? farmEdit : farm
             );
 
-            const userDoc = doc(db, "users", user.uid);
-            await updateDoc(userDoc, {
+            const userDoc = accountRef(user.uid, { fazendas: farms, animais: animals });
+            await updateAccount(userDoc, {
                 fazendas: updatedFarms,
                 atualizadoEm: new Date(),
             });
@@ -420,8 +402,8 @@ export default function Index() {
                     if (!user) return;
                     setDataLoading(true);
                     try {
-                        const userDoc = doc(db, "users", user.uid);
-                        const userSnapshot = await getDoc(userDoc);
+                        const userDoc = accountRef(user.uid);
+                        const userSnapshot = await readAccount(userDoc);
                         const currentData = userSnapshot.data() || {};
 
                         const updatedFarms = (currentData.fazendas || farms).filter(
@@ -431,7 +413,7 @@ export default function Index() {
                             (animal) => animal.farmId !== farmId
                         );
 
-                        await updateDoc(userDoc, {
+                        await updateAccount(userDoc, {
                             fazendas: updatedFarms,
                             animais: updatedAnimals,
                             atualizadoEm: new Date(),

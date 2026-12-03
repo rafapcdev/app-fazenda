@@ -251,6 +251,7 @@ service cloud.firestore {
         'privacyPolicyVersion',
         'consentAcceptedAt',
         'thirdPartyNoticeAccepted',
+        'dataSchemaVersion',
         'purgeAt'
       ];
       let requiredFields = ['nome', 'email', 'atualizadoEm'];
@@ -269,7 +270,9 @@ service cloud.firestore {
           isValidDateTimeValue(data.consentAcceptedAt)) &&
         (!('thirdPartyNoticeAccepted' in data) ||
           data.thirdPartyNoticeAccepted is bool) &&
-        isValidOptionalNullableDateTime(data, 'purgeAt');
+        isValidOptionalNullableDateTime(data, 'purgeAt') &&
+        (!('dataSchemaVersion' in data) || (data.dataSchemaVersion == 3 &&
+          !('fazendas' in data) && !('animais' in data)));
     }
 
     function isValidFarm(data, uid, farmId) {
@@ -285,7 +288,8 @@ service cloud.firestore {
         'version',
         'lastMutationId',
         'updatedAt',
-        'deletedAt'
+        'deletedAt',
+        'legacyData'
       ];
       let requiredFields = [
         'id',
@@ -312,7 +316,8 @@ service cloud.firestore {
         isBoundedString(data.endereco, 0, 300) &&
         isValidOptionalEmail(data.email) &&
         isBoundedString(data.telefone, 0, 30) &&
-        isValidSyncMetadata(data);
+        isValidSyncMetadata(data) &&
+        (!('legacyData' in data) || data.legacyData is map);
     }
 
     function isValidAnimal(data, farmId, animalId) {
@@ -336,7 +341,8 @@ service cloud.firestore {
         'version',
         'lastMutationId',
         'updatedAt',
-        'deletedAt'
+        'deletedAt',
+        'legacyData'
       ];
       let requiredFields = [
         'id',
@@ -394,7 +400,8 @@ service cloud.firestore {
           (data.gestacaoDiasCustom is int &&
            data.gestacaoDiasCustom >= 1 &&
            data.gestacaoDiasCustom <= 700)) &&
-        isValidSyncMetadata(data);
+        isValidSyncMetadata(data) &&
+        (!('legacyData' in data) || data.legacyData is map);
     }
 
     function isValidInsemination(data, farmId, animalId, inseminationId) {
@@ -486,6 +493,18 @@ service cloud.firestore {
     // Collection Rules
     // =========================================================================
 
+    function isValidRecordV3(data, uid, id, farmId, animalId, kind) {
+      return data.keys().hasOnly(['id', 'ownerId', 'schemaVersion', 'version',
+          'lastMutationId', 'updatedAt', 'deletedAt', 'data']) &&
+        data.keys().hasAll(['id', 'ownerId', 'schemaVersion', 'version',
+          'lastMutationId', 'updatedAt', 'deletedAt', 'data']) &&
+        data.id == id && data.ownerId == uid && data.schemaVersion == 3 &&
+        isValidSyncMetadata(data) && data.data is map &&
+        (data.deletedAt != null || (data.data.id == id &&
+          (kind == 'farm' || data.data.farmId == farmId) &&
+          (kind != 'insemination' || !('animalId' in data.data) || data.data.animalId == animalId)));
+    }
+
     match /users/{uid} {
       // Strictly isolate user PII and legacy arrays to the authenticated owner
       allow read: if isOwner(uid);
@@ -502,6 +521,13 @@ service cloud.firestore {
       // Allow owner to permanently delete profile (LGPD Art. 18, VI — Right to Erasure)
       allow delete: if isOwner(uid);
 
+      // Immutable receipts make replay after network interruption idempotent.
+      match /syncReceipts/{mutationId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid) && request.resource.data.keys().hasOnly(['ownerId', 'createdAt']) &&
+          request.resource.data.ownerId == uid && isValidDateTimeValue(request.resource.data.createdAt);
+      }
+
       // -----------------------------------------------------------------------
       // Versioned Subcollection: Farms
       // -----------------------------------------------------------------------
@@ -510,13 +536,13 @@ service cloud.firestore {
 
         allow create: if isOwner(uid) &&
           uidUnchanged(uid) &&
-          isValidFarm(request.resource.data, uid, farmId);
+          (isValidFarm(request.resource.data, uid, farmId) || isValidRecordV3(request.resource.data, uid, farmId, farmId, '', 'farm'));
 
         allow update: if isOwner(uid) &&
           uidNotModified() &&
           areImmutableFieldsUnchanged(['id', 'ownerId']) &&
           isMonotonicVersionUpdate() &&
-          isValidFarm(request.resource.data, uid, farmId);
+          (isValidFarm(request.resource.data, uid, farmId) || isValidRecordV3(request.resource.data, uid, farmId, farmId, '', 'farm'));
 
         // Soft deletes use `deletedAt`; owner hard delete supports LGPD Art. 18, VI erasure
         allow delete: if isOwner(uid);
@@ -528,12 +554,12 @@ service cloud.firestore {
           allow read: if isOwner(uid);
 
           allow create: if isOwner(uid) &&
-            isValidAnimal(request.resource.data, farmId, animalId);
+            (isValidAnimal(request.resource.data, farmId, animalId) || isValidRecordV3(request.resource.data, uid, animalId, farmId, animalId, 'animal'));
 
           allow update: if isOwner(uid) &&
-            areImmutableFieldsUnchanged(['id', 'farmId']) &&
+            areImmutableFieldsUnchanged(['id']) &&
             isMonotonicVersionUpdate() &&
-            isValidAnimal(request.resource.data, farmId, animalId);
+            (isValidAnimal(request.resource.data, farmId, animalId) || isValidRecordV3(request.resource.data, uid, animalId, farmId, animalId, 'animal'));
 
           // Soft deletes use `deletedAt`; owner hard delete supports LGPD Art. 18, VI erasure
           allow delete: if isOwner(uid);
@@ -545,12 +571,12 @@ service cloud.firestore {
             allow read: if isOwner(uid);
 
             allow create: if isOwner(uid) &&
-              isValidInsemination(request.resource.data, farmId, animalId, inseminationId);
+              (isValidInsemination(request.resource.data, farmId, animalId, inseminationId) || isValidRecordV3(request.resource.data, uid, inseminationId, farmId, animalId, 'insemination'));
 
             allow update: if isOwner(uid) &&
-              areImmutableFieldsUnchanged(['id', 'farmId', 'animalId']) &&
+              areImmutableFieldsUnchanged(['id']) &&
               isMonotonicVersionUpdate() &&
-              isValidInsemination(request.resource.data, farmId, animalId, inseminationId);
+              (isValidInsemination(request.resource.data, farmId, animalId, inseminationId) || isValidRecordV3(request.resource.data, uid, inseminationId, farmId, animalId, 'insemination'));
 
             // Soft deletes use `deletedAt`; owner hard delete supports LGPD Art. 18, VI erasure
             allow delete: if isOwner(uid);

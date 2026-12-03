@@ -6,6 +6,7 @@ interface SyncStatusBannerProps {
   pendingCount: number;
   isSyncing: boolean;
   requiresReauth?: boolean;
+  error?: string;
   onSyncPress?: () => void;
 }
 
@@ -18,16 +19,20 @@ export default function SyncStatusBanner({
   pendingCount,
   isSyncing,
   requiresReauth = false,
+  error,
   onSyncPress,
 }: SyncStatusBannerProps) {
-  if (isOnline && pendingCount === 0 && !requiresReauth && !isSyncing) {
+  if (isOnline && pendingCount === 0 && !requiresReauth && !isSyncing && !error) {
     return null;
   }
 
   let backgroundColor = "#2E7D32";
   let text = "Sincronizado com o servidor";
 
-  if (requiresReauth) {
+  if (error) {
+    backgroundColor = '#C62828';
+    text = `${pendingCount} alteração(ões) pendente(s). ${error}`;
+  } else if (requiresReauth) {
     backgroundColor = "#C62828";
     text = `Sessão expirada (${pendingCount} dado(s) protegido(s) no aparelho). Faça login para enviar.`;
   } else if (!isOnline) {
@@ -47,7 +52,7 @@ export default function SyncStatusBanner({
   return (
     <View style={[styles.banner, { backgroundColor }]}>
       <Text style={styles.text}>{text}</Text>
-      {isOnline && pendingCount > 0 && !isSyncing && onSyncPress && (
+      {(pendingCount > 0 || error) && !isSyncing && onSyncPress && (
         <TouchableOpacity style={styles.button} onPress={onSyncPress}>
           <Text style={styles.buttonText}>Sincronizar</Text>
         </TouchableOpacity>

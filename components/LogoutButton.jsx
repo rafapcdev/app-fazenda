@@ -17,7 +17,7 @@ export default function LogoutButton() {
                 router.replace("/login");
             } catch (error) {
                 console.error(error);
-                AlertMessage("Não foi possível sair da conta.");
+                AlertMessage(error.message || "Não foi possível sair da conta.");
             }
         });
     };

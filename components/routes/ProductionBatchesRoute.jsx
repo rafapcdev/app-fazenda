@@ -8,8 +8,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Picker } from "@react-native-picker/picker";
-import { doc, getDoc, updateDoc } from "firebase/firestore";
-import { db } from "@/firebase/firebaseConfig";
+import { accountRef, readAccount, updateAccount } from "@/src/offline/runtimeSync";
 import { useAuth } from "@/contexts/AuthContext";
 import CustomModal from "../CustomModal";
 import RenderInput from "../RenderInput";
@@ -112,8 +111,8 @@ export default function ProductionBatchesRoute({ farmId, farm, onFarmUpdated }) 
         if (!user || !farmId) return false;
         setSaving(true);
         try {
-            const userDoc = doc(db, "users", user.uid);
-            const snap = await getDoc(userDoc);
+            const userDoc = accountRef(user.uid);
+            const snap = await readAccount(userDoc);
             const data = snap.data() || {};
             const allFarms = Array.isArray(data.fazendas) ? data.fazendas : [];
 
@@ -124,7 +123,7 @@ export default function ProductionBatchesRoute({ farmId, farm, onFarmUpdated }) 
                 return updatedCurrent;
             });
 
-            await updateDoc(userDoc, {
+            await updateAccount(userDoc, {
                 fazendas: nextFarms,
                 atualizadoEm: new Date(),
             });

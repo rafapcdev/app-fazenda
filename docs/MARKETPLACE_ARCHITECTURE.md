@@ -1,6 +1,6 @@
 # FarmCare Marketplace — Blueprint de Arquitetura Oficial (C# .NET + PostgreSQL)
 
-> **Visão:** Transformar o **FarmCare** em um **Marketplace Integrado (estilo iFood + Mercado Livre)** de **Animais com Prontuário Verificado**, **Derivados Artesanais** (ovos caipiras, mel, queijos, leite) e **Insumos Agro/Pet**, com **Garantia Sanitária em Custódia (Escrow por Marcos)**, **Passaporte Digital Imutável (PDF + SHA-256)**, **IA Veterinária/Antifraude** e **Suporte à Moeda Social Mumbuca (Maricá/RJ)**.
+> **Visão:** Transformar o **FarmCare** em um **Marketplace Integrado (estilo iFood + Mercado Livre)** de **Animais com Prontuário Verificado**, **Derivados Artesanais** (ovos caipiras, mel, queijos, leite) e **Insumos Agro/Pet**, com **retenção e liberação de valores via gateway**, **Passaporte Digital (PDF + SHA-256)**, **moderação assistida** e **Suporte à Moeda Social Mumbuca (Maricá/RJ)**.
 
 ---
 
@@ -12,7 +12,7 @@ Enquanto classificados comuns (OLX, redes sociais, grupos de WhatsApp) sofrem co
 | :--- | :--- | :--- |
 | **Prontuário na Origem** | O anúncio puxa foto, raça, idade, código EMS/microchip, vacinas e histórico sanitário direto do app do criador. | Elimina anúncios falsos e falta de transparência sanitária. |
 | **Recorrência + Ticket Alto** | **Derivados & Insumos** geram compras semanais/mensais (estilo iFood); **Animais Verificados** geram ticket alto (estilo Mercado Livre). | Resolve a baixa frequência de compra de animais vivos. |
-| **Custódia por Marcos (Escrow)** | Pagamento retido em subconta regulada + liberação após confirmação na entrega (PIN/QR) e janela sanitária (48h–7d). | Protege comprador contra golpes/doenças incubadas e criador contra calote. |
+| **Retenção por Marcos** | Valores retidos e liberados pelo gateway após confirmação na entrega (PIN/QR) e janela sanitária (48h–7d), conforme contrato do provedor. | Reduz risco de golpes e divergências de entrega. |
 | **Passaporte Digital (SHA-256)** | Contrato PDF + Prontuário congelado no servidor (**QuestPDF**) com hash criptográfico + transferência automática de titularidade. | Proteção jurídica bilateral (CDC) e histórico de vida preservado. |
 | **Moeda Mumbuca (Maricá/RJ)** | Selo *"Aceita Mumbuca"* no MVP (presencial via Mumbuca Pay) + adapter preparado para convênio digital futuro. | Tração hiperlocal com demanda recorrente e baixíssima concorrência. |
 
@@ -25,9 +25,9 @@ Enquanto classificados comuns (OLX, redes sociais, grupos de WhatsApp) sofrem co
 | **App Mobile & Web (Criador + Comprador)** | **Expo (React Native) + Expo Router** *(já no projeto)* | TypeScript / JSX | Interface única iOS/Android/Web; criador publica no mercado com 1 toque direto do plantel. |
 | **Autenticação Unificada** | **Firebase Auth** *(já ativo em `tcc1-6eed7`)* | JWT / OAuth2 | Login único entre o app de gestão e o Marketplace; API C# valida o JWT via `FirebaseAdmin`. |
 | **Gestão Offline da Fazenda** | **Cloud Firestore + SQLite local** *(já no projeto)* | NoSQL / SQL | Continua cuidando do manejo diário offline-first no campo. |
-| **Backend do Marketplace (Core Financeiro)** | **C# (.NET 8/9 ASP.NET Core)** em Docker Linux no **Google Cloud Run (`southamerica-east1`)** | **C#** | `decimal` nativo de 128 bits (zero erro de centavos), ~80–120 MB RAM, scale-to-zero (R\$ 0 parado), altíssima produtividade em regras financeiras/fiscais brasileiras. |
+| **Backend do Marketplace (Core Financeiro)** | **C# (.NET 10 LTS ASP.NET Core)** em Docker Linux na VPS ou **Google Cloud Run** | **C#** | Baixo consumo, alta produtividade, suporte longo e componentes maduros para APIs, PostgreSQL e regras financeiras. |
 | **Banco do Marketplace & Ledger** | **PostgreSQL 16 + PostGIS** (Cloud SQL / Neon / Supabase) | **SQL (ACID)** | Transações ACID reais para dinheiro/custódia + busca geográfica por distância (km) via PostGIS (`NetTopologySuite`). |
-| **Bibliotecas-Chave .NET** | **EF Core + FluentValidation + QuestPDF + Hangfire/Cloud Scheduler** | C# | Migrations automáticas, validação de regras sanitárias, geração de Contratos/Passaportes PDF no servidor e jobs confiáveis de liberação de custódia. |
+| **Bibliotecas-Chave .NET** | **EF Core + FluentValidation + QuestPDF + Cloud Scheduler** | C# | Persistência, validação, geração de PDF e jobs idempotentes de liberação. Hangfire fica fora do MVP. |
 | **Armazenamento de Mídia & Laudos** | **Firebase / Google Cloud Storage** | — | Fotos/vídeos de anúncios (público cacheado) + Laudos CRMV, GTA, NF e Contratos PDF (privado com Signed URLs). |
 | **Gateway Split & Custódia** | **Asaas** (MVP) + interface `IPaymentGatewayAdapter` pronta para **Pagar.me** e **Mumbuca** | C# / REST | Subcontas por criador (KYC), Pix + Cartão, split automático sem bitributação e webhooks HMAC. |
 | **IA & Moderação** | **Gemini 3.8 Flash / 3.5 Flash-Lite** | C# / TS | Moderação anti-silvestre (IBAMA), comparação visual na entrega e leitura assistida de Laudos CRMV em disputas. |
@@ -50,10 +50,10 @@ flowchart TD
     end
 
     subgraph MarketplaceCore ["Backend Marketplace (Google Cloud Run — São Paulo)"]
-        API["FarmCare.Marketplace.Api (C# .NET 8/9)"]
+        API["FarmCare.Marketplace.Api (C# .NET 10 LTS)"]
         VAL["SanitaryEligibilityService (Regras + FluentValidation)"]
         PDF["PassportPdfGenerator (QuestPDF + SHA-256)"]
-        JOB["EscrowReleaseJob (Cloud Scheduler / Hangfire)"]
+        JOB["EscrowReleaseJob (Cloud Scheduler)"]
         PG["PostgreSQL 16 + PostGIS (Anúncios, Pedidos, Ledger ACID)"]
     end
 
@@ -83,6 +83,47 @@ flowchart TD
     JOB -- "Libera Custódia Pós-Janela (48h/7d)" --> API
     APP -. "Badge & Pagamento Presencial" .-> MUM
 ```
+
+---
+
+### Decisões técnicas aprovadas (dezembro de 2026)
+
+Esta seção prevalece sobre qualquer trecho anterior conflitante deste blueprint.
+
+### Decisão de plataforma
+
+- Backend: ASP.NET Core em **.NET 10 LTS**, executando em Linux/Docker.
+- Arquitetura: **monólito modular**, sem microserviços no MVP.
+- Módulos: `Domain`, `Marketplace`, `Payments`, `Documents`, `Infrastructure` e `Jobs`.
+- Banco: PostgreSQL com `numeric` para valores monetários e PostGIS somente para consultas geográficas necessárias.
+- O .NET 8/9 não deve ser usado em uma implementação nova. O .NET 10 é a versão LTS de referência.
+
+### Operação econômica
+
+O backend deve poder rodar tanto em uma VPS pequena quanto no Cloud Run. No MVP, usar uma única API e um PostgreSQL gerenciado ou local. O Cloud Scheduler chamará o endpoint interno de pedidos vencidos; Hangfire não é necessário inicialmente e só deve ser introduzido se o volume ou a complexidade de jobs justificar seu custo operacional.
+
+### Pagamentos e linguagem jurídica
+
+O FarmCare não deve prometer custódia regulada própria. A retenção, o split, a liquidação e o estorno dependem dos recursos e contratos do gateway escolhido, inicialmente Asaas. A documentação e os termos devem usar “retenção e liberação de valores via gateway” até revisão jurídica específica.
+
+Todo evento de pagamento deve ser idempotente. O ledger é append-only e deve registrar, no mínimo: `order_id`, tipo de débito/crédito, valor bruto, taxa, valor líquido, moeda, idempotency key, evento externo, gateway transaction id, status, timestamps e origem da operação. Correções geram novas entradas; lançamentos antigos não são editados.
+
+Valores devem usar `decimal` no C# e `numeric(19,4)` no PostgreSQL, com arredondamento explícito e testes de centavos. `decimal` reduz erros de ponto flutuante, mas não elimina regras de arredondamento.
+
+### Processamento assíncrono
+
+- Geração de PDF, moderação por IA, notificações e consultas externas são assíncronas.
+- A IA auxilia a moderação, mas não substitui regra sanitária, análise humana ou exigência legal.
+- A publicação deve continuar funcionando se um provedor de IA, CEP ou CNPJ estiver indisponível; o anúncio pode ficar em `PendingReview`.
+- ViaCEP, BrasilAPI e IA são integrações opcionais, com timeout, retry limitado e fallback.
+
+### Escopo do MVP
+
+O MVP deve entregar nesta ordem: autenticação, persistência, anúncios, pedidos, webhook idempotente, ledger, check-in e liberação manual/agendada. Depois entram PDF, disputas, moderação assistida e integração institucional da Mumbuca. O fluxo Mumbuca presencial não oferece custódia online e deve deixar isso explícito ao comprador.
+
+### Estado de implementação
+
+Este documento é um blueprint. O repositório atual ainda contém apenas o healthcheck, o endpoint de elegibilidade, entidades iniciais e o contrato do adaptador de pagamentos. `DbContext`, migrations, autenticação Firebase, anúncios, pedidos, webhooks, ledger, disputas, PDF e integração Asaas ainda precisam ser implementados.
 
 ### Princípio Inegociável de Segurança
 > **O app no celular NUNCA calcula comissão, altera status de pagamento, libera custódia ou transfere titularidade diretamente.**
@@ -247,7 +288,7 @@ erDiagram
 
 | Serviço | MVP (0–100 pedidos/mês) | Crescimento (1.000 pedidos/mês) |
 | :--- | :--- | :--- |
-| **Google Cloud Run (.NET 8 Linux)** | **R\$ 0** (Free Tier: 2M req/mês, scale-to-zero) | R\$ 40 – R\$ 150/mês |
+| **Google Cloud Run (.NET 10 Linux)** | **R\$ 0** (dependente do free tier vigente; scale-to-zero) | R\$ 40 – R\$ 150/mês |
 | **PostgreSQL + PostGIS** (Neon/Supabase Free → Cloud SQL) | **R\$ 0 – R\$ 50/mês** | R\$ 150 – R\$ 350/mês |
 | **Firebase (Auth, Firestore, Storage)** | R\$ 0 – R\$ 30/mês | R\$ 150 – R\$ 350/mês |
 | **Gateway Split (Asaas)** | R\$ 0 fixo (~R\$ 1,99 Pix / ~2,99% cartão) | Negociável por volume |
@@ -268,10 +309,10 @@ erDiagram
 ## 10. Organização em 2 Repositórios no GitHub
 
 - **App Mobile/Web (Expo + Firebase):** `https://github.com/rafapcdev/app-fazenda`
-- **Backend Marketplace (C# .NET 8 + PostgreSQL/PostGIS):** `https://github.com/rafapcdev/farmcare-marketplace-api`
+- **Backend Marketplace (C# .NET 10 LTS + PostgreSQL/PostGIS):** `https://github.com/rafapcdev/farmcare-marketplace-api`
 
 ```text
-farmcare-marketplace-api/                    # Repositório dedicado (C# .NET 8)
+farmcare-marketplace-api/                    # Repositório dedicado (C# .NET 10 LTS)
 ├── Dockerfile                               # Multi-stage Linux leve p/ Google Cloud Run
 ├── docker-compose.yml                       # PostgreSQL 16 + PostGIS local em 1 comando
 ├── FarmCare.Marketplace.Api.csproj          # EF Core, Npgsql/PostGIS, FirebaseAdmin, QuestPDF
@@ -281,5 +322,5 @@ farmcare-marketplace-api/                    # Repositório dedicado (C# .NET 8)
 │   └── SanitaryEligibilityService.cs        # Trava sanitária, idade mín., anti-silvestre e Selos
 ├── Payments/
 │   └── IPaymentGatewayAdapter.cs            # Contrato de Split, Custódia 2 estágios e Mumbuca
-└── .github/workflows/ci-dotnet.yml          # Build & validação automática .NET 8 no GitHub Actions
+└── .github/workflows/ci-dotnet.yml          # Build & validação automática .NET 10 no GitHub Actions
 ```

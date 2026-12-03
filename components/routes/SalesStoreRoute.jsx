@@ -11,8 +11,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { Picker } from "@react-native-picker/picker";
 import { useRouter } from "expo-router";
-import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
-import { db } from "@/firebase/firebaseConfig";
+import { accountRef, readAccount, updateAccount } from "@/src/offline/runtimeSync";
 import { useAuth } from "@/contexts/AuthContext";
 import CustomModal from "../CustomModal";
 import RenderInput from "../RenderInput";
@@ -132,8 +131,8 @@ export default function SalesStoreRoute({ farmId, farm, onFarmUpdated }) {
         if (!user || !farmId) return false;
         setSaving(true);
         try {
-            const userDoc = doc(db, "users", user.uid);
-            const snap = await getDoc(userDoc);
+            const userDoc = accountRef(user.uid);
+            const snap = await readAccount(userDoc);
             const data = snap.data() || {};
             const allFarms = Array.isArray(data.fazendas) ? data.fazendas : [];
 
@@ -144,23 +143,13 @@ export default function SalesStoreRoute({ farmId, farm, onFarmUpdated }) {
                 return updatedCurrent;
             });
 
-            await updateDoc(userDoc, {
+            const publicPayload = syncPublicStoreConfig && updatedCurrent ? buildPublicStorePayload({
+                farm: updatedCurrent, ownerId: user.uid, lojaConfig: syncPublicStoreConfig,
+            }) : undefined;
+            await updateAccount(userDoc, {
                 fazendas: nextFarms,
                 atualizadoEm: new Date(),
-            });
-
-            if (syncPublicStoreConfig && updatedCurrent) {
-                try {
-                    const publicPayload = buildPublicStorePayload({
-                        farm: updatedCurrent,
-                        ownerId: user.uid,
-                        lojaConfig: syncPublicStoreConfig,
-                    });
-                    await setDoc(doc(db, "publicStores", farmId), publicPayload);
-                } catch (storeErr) {
-                    console.warn("Aviso ao publicar catálogo em publicStores:", storeErr.message);
-                }
-            }
+            }, publicPayload);
 
             if (updatedCurrent && onFarmUpdated) {
                 onFarmUpdated(updatedCurrent);

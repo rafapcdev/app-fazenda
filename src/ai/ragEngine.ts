@@ -304,7 +304,7 @@ export function buildLocalRagAnswer(params: {
 /**
  * Tenta enriquecer a resposta usando a API Gemini Developer (gemini-2.5-flash)
  * com os trechos do RAG local e contexto anônimo do criadouro (zero PII).
- * Se `EXPO_PUBLIC_GEMINI_API_KEY` não estiver definida ou estiver offline,
+ * Se não houver chave configurada no app ou estiver offline,
  * retorna null para fallback instantâneo e gratuito no RAG Local.
  */
 async function tryCloudGeminiRag(params: {

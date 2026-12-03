@@ -33,8 +33,7 @@ import { Picker } from "@react-native-picker/picker";
 import CustomButton from "../../components/CustomButton";
 import "react-native-get-random-values";
 import { v4 } from "uuid";
-import { doc, updateDoc, getDoc } from "firebase/firestore";
-import { db } from "@/firebase/firebaseConfig";
+import { accountRef, readAccount, updateAccount } from "@/src/offline/runtimeSync";
 import { useAuth } from "@/contexts/AuthContext";
 import { AlertMessage, ConfirmAction } from "../../functions/Alert";
 import { applyAutomaticStockDeduction } from "../../functions/inventoryProtocols";
@@ -53,7 +52,7 @@ function createInitialInseminacao() {
 }
 
 export default function Inseminacao() {
-    const { user } = useAuth();
+    const { user, dataVersion } = useAuth();
     const { id } = useLocalSearchParams();
     const [inseminacaoList, setInseminacaoList] = useState([]);
     const [animals, setAnimals] = useState([]);
@@ -87,8 +86,8 @@ export default function Inseminacao() {
 
             if (!isPullRefresh) setDataLoading(true);
             try {
-                const userDoc = doc(db, "users", user.uid);
-                const userSnap = await getDoc(userDoc);
+                const userDoc = accountRef(user.uid);
+                const userSnap = await readAccount(userDoc);
                 const userData = userSnap.data() || {};
 
                 const allAnimals = userData.animais || [];
@@ -125,7 +124,7 @@ export default function Inseminacao() {
             title: "Reprodução",
         });
         fetchData();
-    }, [fetchData, navigation]);
+    }, [fetchData, navigation, dataVersion]);
 
     const filterChips = useMemo(() => {
         const countBy = (st) =>
@@ -230,7 +229,7 @@ export default function Inseminacao() {
                 animal.id === id ? { ...animal, inseminacao: inseminacaoUpdated } : animal
             );
 
-            const userDoc = doc(db, "users", user.uid);
+            const userDoc = accountRef(user.uid, { fazendas: farms, animais: animals });
             const firestoreUpdate = {
                 animais: animalsUpdated,
                 atualizadoEm: new Date(),
@@ -238,7 +237,7 @@ export default function Inseminacao() {
             if (updatedFarmsPayload) {
                 firestoreUpdate.fazendas = updatedFarmsPayload;
             }
-            await updateDoc(userDoc, firestoreUpdate);
+            await updateAccount(userDoc, firestoreUpdate);
 
             setInseminacaoList(inseminacaoUpdated);
             setAnimals(animalsUpdated);
@@ -306,8 +305,8 @@ export default function Inseminacao() {
                 animal.id === id ? { ...animal, inseminacao: inseminacaoUpdated } : animal
             );
 
-            const userDoc = doc(db, "users", user.uid);
-            await updateDoc(userDoc, {
+            const userDoc = accountRef(user.uid, { fazendas: farms, animais: animals });
+            await updateAccount(userDoc, {
                 animais: animalsUpdated,
                 atualizadoEm: new Date(),
             });
@@ -340,8 +339,8 @@ export default function Inseminacao() {
                             an.id === id ? { ...an, inseminacao: inseminacaoUpdated } : an
                         );
 
-                        const userDoc = doc(db, "users", user.uid);
-                        await updateDoc(userDoc, {
+                        const userDoc = accountRef(user.uid, { fazendas: farms, animais: animals });
+                        await updateAccount(userDoc, {
                             animais: animalsUpdated,
                             atualizadoEm: new Date(),
                         });
@@ -357,7 +356,7 @@ export default function Inseminacao() {
                 }
             );
         },
-        [inseminacaoList, animals, user, id]
+        [inseminacaoList, animals, farms, user, id]
     );
 
     if (dataLoading) {

@@ -8,6 +8,7 @@ import {
   buildAnimalMedicalRecordPdfData,
   buildPdfHtmlDocument,
 } from "../src/export/pdfExporter";
+import { saveGeminiConfig } from "../src/ai/geminiConfig";
 
 describe("Prontuário de Vida & IA de Saúde Animal (Foto/Vídeo)", () => {
   const originalApiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
@@ -175,7 +176,7 @@ describe("Prontuário de Vida & IA de Saúde Animal (Foto/Vídeo)", () => {
   });
 
   test("usa Gemini Multimodal quando chave está configurada e faz fallback se a API falhar", async () => {
-    process.env.EXPO_PUBLIC_GEMINI_API_KEY = "test-gemini-key";
+    await saveGeminiConfig({ apiKey: "test-gemini-key", enabled: true });
 
     const mockFetch = jest.fn().mockResolvedValue({
       ok: true,

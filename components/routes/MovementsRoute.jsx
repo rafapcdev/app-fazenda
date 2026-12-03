@@ -2,10 +2,9 @@ import React, { useState, useMemo } from "react";
 import { View, Text, FlatList, RefreshControl, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Picker } from "@react-native-picker/picker";
-import { doc, getDoc, updateDoc } from "firebase/firestore";
+import { accountRef, readAccount, updateAccount } from "@/src/offline/runtimeSync";
 import "react-native-get-random-values";
 import { v4 } from "uuid";
-import { db } from "@/firebase/firebaseConfig";
 import { useAuth } from "@/contexts/AuthContext";
 import { appStyles, palette, radius, shadows, spacing } from "../../styles/app";
 import { formatDate, toIsoDate } from "../../functions/app";
@@ -122,8 +121,8 @@ export default function MovementsRoute({
                 data: toIsoDate(new Date()),
             };
 
-            const userDoc = doc(db, "users", user.uid);
-            const snap = await getDoc(userDoc);
+            const userDoc = accountRef(user.uid);
+            const snap = await readAccount(userDoc);
             const data = snap.data() || {};
 
             const updatedAnimals = (data.animais || []).map((a) =>
@@ -135,7 +134,7 @@ export default function MovementsRoute({
                     : f
             );
 
-            await updateDoc(userDoc, {
+            await updateAccount(userDoc, {
                 animais: updatedAnimals,
                 fazendas: updatedFarms,
                 atualizadoEm: new Date(),

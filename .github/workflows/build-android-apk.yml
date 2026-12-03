@@ -56,7 +56,6 @@ jobs:
           EXPO_PUBLIC_DPO_NAME: ${{ secrets.EXPO_PUBLIC_DPO_NAME }}
           EXPO_PUBLIC_DPO_EMAIL: ${{ secrets.EXPO_PUBLIC_DPO_EMAIL }}
           EXPO_PUBLIC_GEMINI_MODEL: ${{ secrets.EXPO_PUBLIC_GEMINI_MODEL }}
-          EXPO_PUBLIC_GEMINI_API_KEY: ${{ secrets.EXPO_PUBLIC_GEMINI_API_KEY }}
         run: |
           node -e '
             const fs = require("fs");
@@ -70,8 +69,7 @@ jobs:
               "EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID",
               "EXPO_PUBLIC_DPO_NAME",
               "EXPO_PUBLIC_DPO_EMAIL",
-              "EXPO_PUBLIC_GEMINI_MODEL",
-              "EXPO_PUBLIC_GEMINI_API_KEY"
+              "EXPO_PUBLIC_GEMINI_MODEL"
             ];
             const out = keys.map(k => `${k}=${process.env[k] || (k === "EXPO_PUBLIC_GEMINI_MODEL" ? "gemini-3.8-flash" : "")}`).join("\n") + "\n";
             fs.writeFileSync(".env", out);

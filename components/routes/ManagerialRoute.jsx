@@ -2,10 +2,9 @@ import React, { useState, useEffect } from "react";
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Picker } from "@react-native-picker/picker";
-import { doc, getDoc, updateDoc } from "firebase/firestore";
+import { accountRef, readAccount, updateAccount } from "@/src/offline/runtimeSync";
 import "react-native-get-random-values";
 import { v4 } from "uuid";
-import { db } from "@/firebase/firebaseConfig";
 import { useAuth } from "@/contexts/AuthContext";
 import { appStyles, palette, radius, shadows, spacing } from "../../styles/app";
 import {
@@ -82,8 +81,8 @@ export default function ManagerialRoute({ farmId, farm, filteredAnimals, onFarmU
             const area = checkNumericValues(areaHa, true);
             const rend = Math.min(Math.max(checkNumericValues(rendimentoPct, true) || 50, 30), 75);
 
-            const userDoc = doc(db, "users", user.uid);
-            const snap = await getDoc(userDoc);
+            const userDoc = accountRef(user.uid);
+            const snap = await readAccount(userDoc);
             const data = snap.data() || {};
 
             const updatedFarms = (data.fazendas || []).map((f) =>
@@ -92,7 +91,7 @@ export default function ManagerialRoute({ farmId, farm, filteredAnimals, onFarmU
                     : f
             );
 
-            await updateDoc(userDoc, {
+            await updateAccount(userDoc, {
                 fazendas: updatedFarms,
                 atualizadoEm: new Date(),
             });
@@ -125,15 +124,15 @@ export default function ManagerialRoute({ farmId, farm, filteredAnimals, onFarmU
                 data: toIsoDate(new Date()),
             };
 
-            const userDoc = doc(db, "users", user.uid);
-            const snap = await getDoc(userDoc);
+            const userDoc = accountRef(user.uid);
+            const snap = await readAccount(userDoc);
             const data = snap.data() || {};
 
             const updatedFarms = (data.fazendas || []).map((f) =>
                 f.id === farmId ? { ...f, custos: [newCost, ...(f.custos || [])] } : f
             );
 
-            await updateDoc(userDoc, {
+            await updateAccount(userDoc, {
                 fazendas: updatedFarms,
                 atualizadoEm: new Date(),
             });
@@ -155,8 +154,8 @@ export default function ManagerialRoute({ farmId, farm, filteredAnimals, onFarmU
         ConfirmAction("Excluir custo", "Deseja remover este lançamento operacional?", async () => {
             if (!user) return;
             try {
-                const userDoc = doc(db, "users", user.uid);
-                const snap = await getDoc(userDoc);
+                const userDoc = accountRef(user.uid);
+                const snap = await readAccount(userDoc);
                 const data = snap.data() || {};
 
                 const updatedFarms = (data.fazendas || []).map((f) =>
@@ -165,7 +164,7 @@ export default function ManagerialRoute({ farmId, farm, filteredAnimals, onFarmU
                         : f
                 );
 
-                await updateDoc(userDoc, {
+                await updateAccount(userDoc, {
                     fazendas: updatedFarms,
                     atualizadoEm: new Date(),
                 });

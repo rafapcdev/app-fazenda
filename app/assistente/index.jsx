@@ -14,8 +14,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { doc, getDoc } from "firebase/firestore";
-import { db } from "@/firebase/firebaseConfig";
+import { accountRef, readAccount } from "@/src/offline/runtimeSync";
 import { useAuth } from "@/contexts/AuthContext";
 import AnimatedPressable from "../../components/ui/AnimatedPressable";
 import Badge from "../../components/ui/Badge";
@@ -98,7 +97,7 @@ function renderFormattedText(rawText, isUser) {
 }
 
 export default function AssistenteScreen() {
-    const { user } = useAuth();
+    const { user, dataVersion } = useAuth();
     const router = useRouter();
     const scrollRef = useRef(null);
 
@@ -154,7 +153,7 @@ export default function AssistenteScreen() {
         async function loadContext() {
             if (!user?.uid) return;
             try {
-                const snap = await getDoc(doc(db, "users", user.uid));
+                const snap = await readAccount(accountRef(user.uid));
                 if (snap.exists() && mounted) {
                     const data = snap.data() || {};
                     setFarms(data.fazendas || []);
@@ -168,7 +167,7 @@ export default function AssistenteScreen() {
         return () => {
             mounted = false;
         };
-    }, [user?.uid]);
+    }, [user?.uid, dataVersion]);
 
     const isHybridReady = Boolean(geminiCfg.apiKey && useCloudAi);
 
@@ -768,7 +767,7 @@ export default function AssistenteScreen() {
                             1. Acesse o Google AI Studio e clique em &quot;Create API key&quot;.
                         </Text>
                         <Text style={styles.guideStep}>
-                            2. Copie a chave (começa com AIza...) e cole abaixo — ou salve em EXPO_PUBLIC_GEMINI_API_KEY no arquivo .env.
+                            2. Copie a chave (começa com AIza...) e cole abaixo. Ela fica somente neste aparelho; nunca coloque a chave em EXPO_PUBLIC_* ou no APK.
                         </Text>
                         <Text style={styles.guideStep}>
                             3. Ela ativa automaticamente o Chat Híbrido e a IA de Saúde por Foto/Vídeo nos prontuários.

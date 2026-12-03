@@ -16,8 +16,7 @@ import RenderInput from "../../components/RenderInput";
 import CustomButton from "../../components/CustomButton";
 import { PageTransition } from "../../components/ui/PageTransition";
 import { useAuth } from "../../contexts/AuthContext";
-import { db } from "../../firebase/firebaseConfig";
-import { doc, setDoc } from "firebase/firestore";
+import { accountRef, createAccount } from "@/src/offline/runtimeSync";
 import { useRouter } from "expo-router";
 import { AlertMessage } from "../../functions/Alert";
 import { appStyles, palette, radius, shadows, spacing } from "../../styles/app";
@@ -153,10 +152,10 @@ export default function LoginScreen() {
             const cleanEmail = signUpEmail.trim();
             const cleanName = signUpNome.trim();
             const newUser = await signUp(cleanEmail, signUpPassword);
-            const userDoc = doc(db, "users", newUser.uid);
+            const userDoc = accountRef(newUser.uid);
             const consent = buildConsentMetadata();
 
-            await setDoc(userDoc, {
+            await createAccount(userDoc, {
                 nome: cleanName,
                 email: cleanEmail,
                 fazendas: [],

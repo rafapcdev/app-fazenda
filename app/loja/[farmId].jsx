@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useLocalSearchParams, useNavigation } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { accountRef, readAccount } from "@/src/offline/runtimeSync";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/firebase/firebaseConfig";
 import { useAuth } from "@/contexts/AuthContext";
@@ -73,7 +74,7 @@ export default function PublicStoreScreen() {
 
                 // 2) Fallback: se o próprio criador estiver logado, carrega preview da fazenda
                 if (user?.uid) {
-                    const userSnap = await getDoc(doc(db, "users", user.uid));
+                    const userSnap = await readAccount(accountRef(user.uid));
                     const farms = userSnap.data()?.fazendas || [];
                     const found = farms.find((f) => f.id === String(farmId));
                     if (found && active) {

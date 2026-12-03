@@ -13,6 +13,45 @@
 
 ---
 
+## Persistência offline e subcoleções (revisão de dezembro de 2026)
+
+As telas autenticadas usam `src/offline/runtimeSync.ts` e `AccountStore`.
+Cada operação grava os documentos locais e a fila de envio na mesma transação:
+SQLite em Android/iOS (`farmcare_accounts.db`), IndexedDB no navegador.
+As chaves locais incluem o UID. A primeira carga de uma conta requer internet;
+depois disso, consultas e alterações funcionam com os dados persistidos no aparelho.
+
+No Firestore, `users/{uid}` guarda somente o perfil. Fazendas ficam em
+`users/{uid}/farms/{farmId}`, animais em `animals/{animalId}` dentro da fazenda
+e reproduções em `inseminations/{id}` dentro do animal. Os documentos operacionais
+usam `schemaVersion: 3`, metadados de sincronização e um mapa `data`, preservando
+os campos de saúde, manejo, custos, estoque e produção. As listas apresentadas
+pelas telas são projeções locais, não arrays persistidos no perfil do Firestore.
+
+Dados antigos são convertidos ao conectar. A migração é retomável, mantém IDs e
+só remove os arrays do perfil depois de confirmar a gravação dos documentos.
+`syncReceipts` impede reaplicação de operações confirmadas. Exclusões usam
+tombstones. Conflitos de edição permanecem na fila e aparecem no banner; a
+exportação de privacidade inclui os dados locais. O logout é bloqueado enquanto
+houver operações pendentes. A publicação da loja também entra na fila.
+
+Antes de usar essa versão com o Firebase, publique o arquivo `firestore.rules`
+deste repositório (`firebase deploy --only firestore:rules` no projeto correto).
+As regras antigas rejeitam o formato novo. Não é necessário login Expo/EAS para
+desenvolver ou testar esta camada. O APK antigo não contém essas alterações.
+
+Validação local: `npx jest --runInBand --watch=false`, `npx tsc --noEmit` e
+`npm run lint`. Os testes `account-*` cobrem SQLite, IndexedDB, fila, reabertura,
+isolamento por conta, conflitos e migração. Os testes de transporte usam um
+Firestore simulado; não substituem testes das regras no Emulator Suite.
+
+Limites atuais: o pull faz uma leitura completa das subcoleções (sem depender do
+relógio do aparelho); uma operação aceita até 400 documentos. Estoque, custos e
+produção continuam agregados dentro do documento de cada fazenda. Mídias com URI
+local ainda precisam de upload próprio para serem acessíveis em outro aparelho.
+Os módulos antigos `outboxRepository`/`firestoreSyncEngine` permanecem como código
+histórico com testes, mas não são o caminho de persistência das telas.
+
 ## 📝 Sumário
 
 * [Sobre o Projeto](#-sobre-o-projeto)

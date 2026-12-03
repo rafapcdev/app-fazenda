@@ -12,7 +12,7 @@ export interface GeminiHybridConfig {
   apiKey: string;
   model: GeminiModelId;
   enabled: boolean;
-  source: "app" | "env" | "none";
+  source: "app" | "none";
 }
 
 export interface GeminiTestResult {
@@ -102,11 +102,6 @@ async function writePersistedRaw(key: string, value: string): Promise<void> {
   }
 }
 
-function getEnvApiKey(): string {
-  if (typeof process === "undefined") return "";
-  return String(process.env?.EXPO_PUBLIC_GEMINI_API_KEY || "").trim();
-}
-
 function getEnvModel(): string {
   if (typeof process === "undefined") return DEFAULT_GEMINI_MODEL;
   const raw = String(process.env?.EXPO_PUBLIC_GEMINI_MODEL || "").trim();
@@ -115,16 +110,11 @@ function getEnvModel(): string {
 
 /**
  * Retorna a configuração efetiva atual do Modo Híbrido Gemini (síncrono).
- * Prioridade da chave: chave salva no app > variável EXPO_PUBLIC_GEMINI_API_KEY (.env).
+ * A chave só pode ser fornecida explicitamente no app; nunca é lida de EXPO_PUBLIC_*.
  */
 export function getGeminiConfig(): GeminiHybridConfig {
-  const envKey = getEnvApiKey();
-  const effectiveKey = runtimeAppKey || envKey;
-  const source: GeminiHybridConfig["source"] = runtimeAppKey
-    ? "app"
-    : envKey
-      ? "env"
-      : "none";
+  const effectiveKey = runtimeAppKey;
+  const source: GeminiHybridConfig["source"] = runtimeAppKey ? "app" : "none";
 
   return {
     apiKey: effectiveKey,

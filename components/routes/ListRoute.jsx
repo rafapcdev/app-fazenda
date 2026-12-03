@@ -17,8 +17,7 @@ import CustomButton from "../CustomButton";
 import { StaggeredItem } from "../ui/PageTransition";
 import { usePagination } from "../../hooks/usePagination";
 import { useAuth } from "@/contexts/AuthContext";
-import { db } from "@/firebase/firebaseConfig";
-import { doc, getDoc, updateDoc, arrayUnion } from "firebase/firestore";
+import { accountRef, updateAccount, appendEntities, readAccount } from "@/src/offline/runtimeSync";
 import "react-native-get-random-values";
 import { v4 } from "uuid";
 import { AlertMessage, ConfirmAction } from "../../functions/Alert";
@@ -220,9 +219,9 @@ export default function ListRoute({
                 farmId,
             };
 
-            const userDoc = doc(db, "users", user.uid);
-            await updateDoc(userDoc, {
-                animais: arrayUnion(animalToSubmit),
+            const userDoc = accountRef(user.uid);
+            await updateAccount(userDoc, {
+                animais: appendEntities(animalToSubmit),
                 atualizadoEm: new Date(),
             });
 
@@ -276,15 +275,15 @@ export default function ListRoute({
         setIsSubmitting(true);
         try {
             const animalToSubmit = parseAnimalToSubmit(newAnimal);
-            const userDoc = doc(db, "users", user.uid);
+            const userDoc = accountRef(user.uid);
 
-            const userSnapshot = await getDoc(userDoc);
+            const userSnapshot = await readAccount(userDoc);
             const allAnimals = userSnapshot.data()?.animais || [];
             const updatedAllAnimals = allAnimals.map((animal) =>
                 animal.id === animalToSubmit.id ? animalToSubmit : animal
             );
 
-            await updateDoc(userDoc, {
+            await updateAccount(userDoc, {
                 animais: updatedAllAnimals,
                 atualizadoEm: new Date(),
             });
@@ -312,12 +311,12 @@ export default function ListRoute({
                     if (!user) return;
                     setIsSubmitting(true);
                     try {
-                        const userDoc = doc(db, "users", user.uid);
-                        const userSnapshot = await getDoc(userDoc);
+                        const userDoc = accountRef(user.uid);
+                        const userSnapshot = await readAccount(userDoc);
                         const allAnimals = userSnapshot.data()?.animais || [];
                         const updatedAllAnimals = allAnimals.filter((animal) => animal.id !== id);
 
-                        await updateDoc(userDoc, {
+                        await updateAccount(userDoc, {
                             animais: updatedAllAnimals,
                             atualizadoEm: new Date(),
                         });
@@ -370,14 +369,14 @@ export default function ListRoute({
                 pesagens: [...existingPesagens, entry],
             };
 
-            const userDoc = doc(db, "users", user.uid);
-            const userSnap = await getDoc(userDoc);
+            const userDoc = accountRef(user.uid);
+            const userSnap = await readAccount(userDoc);
             const allAnimals = userSnap.data()?.animais || [];
             const updatedAllAnimals = allAnimals.map((a) =>
                 a.id === updatedAnimal.id ? updatedAnimal : a
             );
 
-            await updateDoc(userDoc, {
+            await updateAccount(userDoc, {
                 animais: updatedAllAnimals,
                 atualizadoEm: new Date(),
             });
@@ -424,8 +423,8 @@ export default function ListRoute({
                 data: toIsoDate(new Date()),
             };
 
-            const userDoc = doc(db, "users", user.uid);
-            const userSnap = await getDoc(userDoc);
+            const userDoc = accountRef(user.uid);
+            const userSnap = await readAccount(userDoc);
             const data = userSnap.data() || {};
 
             const updatedAllAnimals = (data.animais || []).map((a) =>
@@ -438,7 +437,7 @@ export default function ListRoute({
                     : f
             );
 
-            await updateDoc(userDoc, {
+            await updateAccount(userDoc, {
                 animais: updatedAllAnimals,
                 fazendas: updatedFarms,
                 atualizadoEm: new Date(),
@@ -463,14 +462,14 @@ export default function ListRoute({
     async function handleUpdateAnimalRecord(updatedAnimal) {
         if (!user || !updatedAnimal?.id) return false;
         try {
-            const userDoc = doc(db, "users", user.uid);
-            const userSnap = await getDoc(userDoc);
+            const userDoc = accountRef(user.uid);
+            const userSnap = await readAccount(userDoc);
             const allAnimals = userSnap.data()?.animais || [];
             const nextAll = allAnimals.map((a) =>
                 a.id === updatedAnimal.id ? updatedAnimal : a
             );
 
-            await updateDoc(userDoc, {
+            await updateAccount(userDoc, {
                 animais: nextAll,
                 atualizadoEm: new Date(),
             });

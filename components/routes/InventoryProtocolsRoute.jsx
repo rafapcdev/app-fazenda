@@ -2,10 +2,9 @@ import React, { useState, useMemo } from "react";
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Picker } from "@react-native-picker/picker";
-import { doc, getDoc, updateDoc } from "firebase/firestore";
+import { accountRef, readAccount, updateAccount } from "@/src/offline/runtimeSync";
 import "react-native-get-random-values";
 import { v4 } from "uuid";
-import { db } from "@/firebase/firebaseConfig";
 import { useAuth } from "@/contexts/AuthContext";
 import { appStyles, palette, radius, shadows, spacing } from "../../styles/app";
 import { checkNumericValues, formatDate, toIsoDate } from "../../functions/app";
@@ -103,13 +102,13 @@ export default function InventoryProtocolsRoute({
 
     async function persistFarmPatch(patchFn) {
         if (!user) return null;
-        const userDoc = doc(db, "users", user.uid);
-        const snap = await getDoc(userDoc);
+        const userDoc = accountRef(user.uid);
+        const snap = await readAccount(userDoc);
         const data = snap.data() || {};
         const updatedFarms = (data.fazendas || []).map((f) =>
             f.id === farmId ? patchFn(f) : f
         );
-        await updateDoc(userDoc, { fazendas: updatedFarms, atualizadoEm: new Date() });
+        await updateAccount(userDoc, { fazendas: updatedFarms, atualizadoEm: new Date() });
         const updated = updatedFarms.find((f) => f.id === farmId) || null;
         if (updated && onFarmUpdated) onFarmUpdated(updated);
         return updated;
@@ -361,12 +360,12 @@ export default function InventoryProtocolsRoute({
                 pesagens: [...(Array.isArray(target.pesagens) ? target.pesagens : []), entry],
             };
 
-            const userDoc = doc(db, "users", user.uid);
-            const snap = await getDoc(userDoc);
+            const userDoc = accountRef(user.uid);
+            const snap = await readAccount(userDoc);
             const allAnimals = snap.data()?.animais || [];
             const updatedAll = allAnimals.map((a) => (a.id === target.id ? updatedAnimal : a));
 
-            await updateDoc(userDoc, { animais: updatedAll, atualizadoEm: new Date() });
+            await updateAccount(userDoc, { animais: updatedAll, atualizadoEm: new Date() });
             setFilteredAnimals((prev) => prev.map((a) => (a.id === target.id ? updatedAnimal : a)));
             setLastTagMatch({ ...lastTagMatch, animal: updatedAnimal });
             AlertMessage(

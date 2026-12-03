@@ -3,11 +3,12 @@ import { useEffect } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { View, ActivityIndicator } from "react-native";
 import { appStyles, palette } from "@/styles/app";
+import SyncStatusBanner from './SyncStatusBanner';
 
 const PUBLIC_SEGMENTS = new Set(["login", "loja", "ferramentas", "assistente"]);
 
 export default function AuthWrapper({ children }) {
-    const { user, loading } = useAuth();
+    const { user, loading, syncState, syncNow } = useAuth();
     const router = useRouter();
     const segments = useSegments();
     const firstSegment = segments?.[0] || "";
@@ -27,5 +28,14 @@ export default function AuthWrapper({ children }) {
         );
     }
 
-    return children;
+    return <View style={{ flex: 1 }}>
+        {user && <SyncStatusBanner
+            isOnline={syncState?.status !== 'offline'}
+            pendingCount={syncState?.pendingCount || 0}
+            isSyncing={syncState?.status === 'syncing'}
+            error={syncState?.status === 'error' ? syncState.message : undefined}
+            onSyncPress={() => syncNow?.()}
+        />}
+        {children}
+    </View>;
 }

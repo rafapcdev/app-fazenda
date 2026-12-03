@@ -13,15 +13,14 @@ import MetricsRoute from "../../components/routes/MetricsRoute";
 import ReportsRoute from "../../components/routes/ReportsRoute";
 import SkeletonList from "../../components/ui/SkeletonCard";
 import { PageTransition } from "../../components/ui/PageTransition";
-import { doc, getDoc } from "firebase/firestore";
-import { db } from "@/firebase/firebaseConfig";
+import { accountRef, readAccount } from "@/src/offline/runtimeSync";
 import { useAuth } from "@/contexts/AuthContext";
 import { tabViewStyles, appStyles } from "../../styles/app";
 import { useFocusEffect } from "@react-navigation/native";
 import { AlertMessage } from "../../functions/Alert";
 
 function Animals() {
-    const { user, loading } = useAuth();
+    const { user, loading, dataVersion } = useAuth();
     const { id } = useLocalSearchParams();
     const navigation = useNavigation();
     const [filteredAnimals, setFilteredAnimals] = useState([]);
@@ -63,8 +62,8 @@ function Animals() {
 
             if (isPullRefresh) setRefreshing(true);
             try {
-                const userDoc = doc(db, "users", user.uid);
-                const userSnapshot = await getDoc(userDoc);
+                const userDoc = accountRef(user.uid);
+                const userSnapshot = await readAccount(userDoc);
                 const userData = userSnapshot.data() || {};
                 const allAnimals = userData.animais || [];
                 const farmAnimals = allAnimals.filter((animal) => animal.farmId === id);
@@ -88,6 +87,8 @@ function Animals() {
             fetchData();
         }, [fetchData])
     );
+
+    useEffect(() => { fetchData(); }, [dataVersion, fetchData]);
 
     const renderScene = ({ route }) => {
         switch (route.key) {
