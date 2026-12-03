@@ -12,6 +12,7 @@ import { LineChart } from "react-native-chart-kit";
 import { Ionicons } from "@expo/vector-icons";
 import { Picker } from "@react-native-picker/picker";
 import CustomModal from "./CustomModal";
+import PublishMarketplaceModal from "./marketplace/PublishMarketplaceModal";
 import Badge from "./ui/Badge";
 import CustomButton from "./CustomButton";
 import RenderInput from "./RenderInput";
@@ -61,11 +62,13 @@ export default function AnimalDetailModal({
     onClose,
     farmNotes = [],
     farmName,
+    farm = null,
     onQuickWeigh,
     onUpdateAnimal,
 }) {
     const [tab, setTab] = useState("resumo");
     const [saving, setSaving] = useState(false);
+    const [marketModalOpen, setMarketModalOpen] = useState(false);
 
     useEffect(() => {
         if (visible) {
@@ -438,6 +441,15 @@ export default function AnimalDetailModal({
                                 onClose?.();
                                 onQuickWeigh(animal);
                             }}
+                        />
+                    ) : null}
+
+                    {farm ? (
+                        <CustomButton
+                            buttonText="Anunciar Animal no Mercado FarmCare"
+                            icon="storefront-outline"
+                            customTouchableStyle={{ backgroundColor: palette.info }}
+                            onPress={() => setMarketModalOpen(true)}
                         />
                     ) : null}
                 </View>
@@ -856,6 +868,14 @@ export default function AnimalDetailModal({
                     ))}
                 </View>
             ) : null}
+
+            <PublishMarketplaceModal
+                modalVisible={marketModalOpen}
+                setModalVisible={setMarketModalOpen}
+                mode="animal"
+                animal={animal}
+                farm={farm}
+            />
         </CustomModal>
     );
 }

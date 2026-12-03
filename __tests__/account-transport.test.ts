@@ -76,3 +76,66 @@ it('recusa sessão de outra conta antes de consultar ou gravar dados', async () 
   await expect(transport().push('other', { id: 'x', changes: [] })).rejects.toThrow('wrong user');
   expect(mockCloud.size).toBe(0);
 });
+
+it('ignora ordem diferente de chaves e Timestamps na checagem da migração v3', async () => {
+  const ts = { toDate: () => new Date('2026-05-10T12:00:00.000Z') };
+  const initialDoc = {
+    nome: 'Rafael',
+    email: 'rafa@test.com',
+    criadoEm: ts,
+    atualizadoEm: ts,
+    fazendas: [{ id: 'f1', nome: 'Canil', estoque: [{ nome: 'Ração', quantidade: 2 }], criadoEm: ts }],
+    animais: [{ id: 'a1', farmId: 'f1', nome: 'Rex', peso: 20 }],
+  };
+  const reorderedDoc = {
+    nome: 'Rafael',
+    email: 'rafa@test.com',
+    criadoEm: ts,
+    atualizadoEm: ts,
+    fazendas: [{ criadoEm: ts, estoque: [{ quantidade: 2, nome: 'Ração' }], nome: 'Canil', id: 'f1' }],
+    animais: [{ peso: 20, nome: 'Rex', farmId: 'f1', id: 'a1' }],
+  };
+  mockCloud.set('users/u', initialDoc);
+
+  // Simula getDocFromServer devolvendo initialDoc e txn.get devolvendo reorderedDoc
+  const fs = require('firebase/firestore');
+  const origGetDoc = fs.getDocFromServer;
+  let swapped = false;
+  fs.getDocFromServer = async (ref: any) => {
+    const res = await origGetDoc(ref);
+    if (ref.path === 'users/u' && !swapped) {
+      swapped = true;
+      mockCloud.set('users/u', reorderedDoc);
+    }
+    return res;
+  };
+  try {
+    const result = await transport().pull('u');
+    expect(result['farms/f1']?.nome).toBe('Canil');
+    expect(mockCloud.get('users/u').dataSchemaVersion).toBe(3);
+    expect(mockCloud.get('users/u')).not.toHaveProperty('fazendas');
+  } finally {
+    fs.getDocFromServer = origGetDoc;
+  }
+});
+
+it('conclui normalmente se outra aba finalizar dataSchemaVersion === 3 antes da transação final', async () => {
+  mockCloud.set('users/u', copy(legacy));
+  const fs = require('firebase/firestore');
+  const origGetDocs = fs.getDocsFromServer;
+  fs.getDocsFromServer = async (ref: any) => {
+    const res = await origGetDocs(ref);
+    // Simula outra aba concluindo a migração v3 durante o pull
+    if (ref.path === 'users/u/farms') {
+      mockCloud.set('users/u', { nome: 'Teste', email: 'test@test.com', criadoEm: '2026-01-01', atualizadoEm: '2026-01-01', dataSchemaVersion: 3 });
+    }
+    return res;
+  };
+  try {
+    const result = await transport().pull('u');
+    expect(result['farms/f']?.nome).toBe('Sítio');
+    expect(mockCloud.get('users/u').dataSchemaVersion).toBe(3);
+  } finally {
+    fs.getDocsFromServer = origGetDocs;
+  }
+});

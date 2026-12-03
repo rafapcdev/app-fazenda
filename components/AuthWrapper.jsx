@@ -5,7 +5,7 @@ import { View, ActivityIndicator } from "react-native";
 import { appStyles, palette } from "@/styles/app";
 import SyncStatusBanner from './SyncStatusBanner';
 
-const PUBLIC_SEGMENTS = new Set(["login", "loja", "ferramentas", "assistente"]);
+const PUBLIC_SEGMENTS = new Set(["login", "loja", "ferramentas", "assistente", "mercado"]);
 
 export default function AuthWrapper({ children }) {
     const { user, loading, syncState, syncNow } = useAuth();

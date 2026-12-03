@@ -1,16 +1,17 @@
 import { collection, deleteField, doc, Firestore, getDocFromServer, getDocsFromServer, runTransaction } from 'firebase/firestore';
-import { AccountTransport, Data, Documents, flattenAccount, mergeChange } from './accountStore';
+import { AccountTransport, Data, Documents, equal, flattenAccount, mergeChange } from './accountStore';
+
+function normalizeValue(value: any): any {
+  if (value?.toDate) return value.toDate().toISOString();
+  if (value instanceof Date) return value.toISOString();
+  if (Array.isArray(value)) return value.map(normalizeValue);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, normalizeValue(v)]));
+  return value;
+}
 
 function identity(data: Data): Data {
   const { fazendas, animais, dataSchemaVersion, ...rest } = data;
-  function normalize(value: any): any {
-    if (value?.toDate) return value.toDate().toISOString();
-    if (value instanceof Date) return value.toISOString();
-    if (Array.isArray(value)) return value.map(normalize);
-    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, normalize(v)]));
-    return value;
-  }
-  return normalize(rest);
+  return normalizeValue(rest);
 }
 function decode(raw: Data): Data | null {
   if (raw.deletedAt) return null;
@@ -65,7 +66,11 @@ export function accountTransport(db: Firestore, assertUser: (uid: string) => voi
         }
       }
       if (raw.dataSchemaVersion !== 3) {
-        const legacy = flattenAccount({ ...identity(raw), fazendas: raw.fazendas || [], animais: raw.animais || [] });
+        const legacy = flattenAccount({
+          ...identity(raw),
+          fazendas: normalizeValue(raw.fazendas || []),
+          animais: normalizeValue(raw.animais || []),
+        });
         for (const [path, data] of Object.entries(legacy)) {
           if (path !== 'profile' && !canonical.has(path)) { result[path] = data; oldRecords.push([path, data]); }
         }
@@ -90,11 +95,24 @@ export function accountTransport(db: Firestore, assertUser: (uid: string) => voi
         assertUser(uid);
         await runTransaction(db, async txn => {
           const current = await txn.get(root);
-          if (JSON.stringify(current.data()?.fazendas || []) !== JSON.stringify(raw.fazendas || []) ||
-              JSON.stringify(current.data()?.animais || []) !== JSON.stringify(raw.animais || [])) {
+          if (current.data()?.dataSchemaVersion === 3) return;
+          const sameFarms = equal(
+            normalizeValue(current.data()?.fazendas || []),
+            normalizeValue(raw.fazendas || [])
+          );
+          const sameAnimals = equal(
+            normalizeValue(current.data()?.animais || []),
+            normalizeValue(raw.animais || [])
+          );
+          if (!sameFarms || !sameAnimals) {
             throw new Error('Dados legados mudaram durante a migração. Feche clientes antigos e tente novamente.');
           }
-          txn.update(root, { dataSchemaVersion: 3, fazendas: deleteField(), animais: deleteField() });
+          txn.update(root, {
+            dataSchemaVersion: 3,
+            atualizadoEm: current.data()?.atualizadoEm || new Date().toISOString(),
+            fazendas: deleteField(),
+            animais: deleteField(),
+          });
         });
       }
       return result;

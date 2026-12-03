@@ -110,6 +110,35 @@ rules_version = '2';
 //      - produtos: list (required, max 200 items)
 //      - atualizadoEm: timestamp | ISO date/datetime string (required)
 //
+// 6. Collection: /marketplaceListings/{listingId} (Unified FarmCare Marketplace)
+//    Document ID: Client-generated listing ID ({listingId})
+//    Access: Public `get` and `list` when `status == 'active'` (and `get` when
+//            `resource == null`), plus owner `get`/`list`/`create`/`update`/`delete`.
+//    Fields:
+//      - id: string (required, 1..128 chars, must equal {listingId}, immutable)
+//      - ownerId: string (required, 1..128 chars, must equal auth.uid, immutable)
+//      - farmId: string (required, 1..128 chars)
+//      - farmName: string (required, 1..150 chars)
+//      - category: string (required, enum: animal|derivado|insumo)
+//      - title: string (required, 2..160 chars)
+//      - description: null | string (optional/nullable, 0..1200 chars)
+//      - priceBrl: number (required, 0..10000000)
+//      - unitLabel: null | string (optional/nullable, 0..40 chars)
+//      - species: string (required enum for category == 'animal', optional/nullable 0..40 chars otherwise)
+//      - breed: null | string (optional/nullable, 0..120 chars)
+//      - sourceAnimalId: null | string (optional/nullable, 0..128 chars)
+//      - photoUri: null | string (optional/nullable, 0..200000 chars)
+//      - acceptsMumbuca: bool (required)
+//      - trustTier: string (required, enum: basic|gold_crmv)
+//      - guaranteeWindowDays: int (optional, 0..30)
+//      - healthSummary: null | map (optional/nullable)
+//      - city: string (required, 1..120 chars)
+//      - state: null | string (optional/nullable, 0..10 chars)
+//      - whatsapp: null | string (optional/nullable, 0..30 chars)
+//      - status: string (required, enum: active|paused|sold)
+//      - createdAt: timestamp | ISO date/datetime string (optional)
+//      - updatedAt: timestamp | ISO date/datetime string (required)
+//
 // Design Notes (Offline-First Sync):
 //   - Offline clients may queue mutations while disconnected and push them hours
 //     later (potentially concurrently), so timestamps validate type/ISO format
@@ -489,6 +518,101 @@ service cloud.firestore {
         isValidDateTimeValue(data.atualizadoEm);
     }
 
+    function isValidMarketplaceListing(data, listingId) {
+      let allowedFields = [
+        'id',
+        'ownerId',
+        'farmId',
+        'farmName',
+        'category',
+        'title',
+        'description',
+        'priceBrl',
+        'unitLabel',
+        'species',
+        'breed',
+        'sourceAnimalId',
+        'photoUri',
+        'acceptsMumbuca',
+        'trustTier',
+        'guaranteeWindowDays',
+        'healthSummary',
+        'city',
+        'state',
+        'whatsapp',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ];
+      let requiredFields = [
+        'id',
+        'ownerId',
+        'farmId',
+        'farmName',
+        'category',
+        'title',
+        'priceBrl',
+        'acceptsMumbuca',
+        'trustTier',
+        'city',
+        'status',
+        'updatedAt'
+      ];
+      let validMarketplaceSpecies = [
+        'bovino',
+        'bubalino',
+        'equino',
+        'suino',
+        'ovino',
+        'caprino',
+        'canino',
+        'felino',
+        'ave',
+        'pato',
+        'coelho',
+        'abelha'
+      ];
+
+      return hasOnlyAllowedFields(data, allowedFields) &&
+        hasRequiredFields(data, requiredFields) &&
+        isBoundedString(data.id, 1, 128) &&
+        data.id == listingId &&
+        isBoundedString(data.ownerId, 1, 128) &&
+        isBoundedString(data.farmId, 1, 128) &&
+        isBoundedString(data.farmName, 1, 150) &&
+        data.category in ['animal', 'derivado', 'insumo'] &&
+        isBoundedString(data.title, 2, 160) &&
+        isValidOptionalNullableString(data, 'description', 1200) &&
+        (data.priceBrl is int || data.priceBrl is float) &&
+        data.priceBrl >= 0 &&
+        data.priceBrl <= 10000000 &&
+        isValidOptionalNullableString(data, 'unitLabel', 40) &&
+        ((data.category == 'animal' &&
+          ('species' in data) &&
+          data.species is string &&
+          data.species in validMarketplaceSpecies) ||
+         (data.category != 'animal' &&
+          isValidOptionalNullableString(data, 'species', 40))) &&
+        isValidOptionalNullableString(data, 'breed', 120) &&
+        isValidOptionalNullableString(data, 'sourceAnimalId', 128) &&
+        isValidOptionalNullableString(data, 'photoUri', 200000) &&
+        data.acceptsMumbuca is bool &&
+        data.trustTier in ['basic', 'gold_crmv'] &&
+        (!('guaranteeWindowDays' in data) ||
+          (data.guaranteeWindowDays is int &&
+           data.guaranteeWindowDays >= 0 &&
+           data.guaranteeWindowDays <= 30)) &&
+        (!('healthSummary' in data) ||
+          data.healthSummary == null ||
+          data.healthSummary is map) &&
+        isBoundedString(data.city, 1, 120) &&
+        isValidOptionalNullableString(data, 'state', 10) &&
+        isValidOptionalNullableString(data, 'whatsapp', 30) &&
+        data.status in ['active', 'paused', 'sold'] &&
+        (!('createdAt' in data) || isValidDateTimeValue(data.createdAt)) &&
+        isValidDateTimeValue(data.updatedAt);
+    }
+
     // =========================================================================
     // Collection Rules
     // =========================================================================
@@ -606,6 +730,31 @@ service cloud.firestore {
         request.resource.data.ownerId == resource.data.ownerId &&
         areImmutableFieldsUnchanged(['id', 'ownerId']) &&
         isValidPublicStore(request.resource.data, storeId);
+
+      allow delete: if isAuthenticated() &&
+        resource.data.ownerId == request.auth.uid;
+    }
+
+    // =========================================================================
+    // Unified FarmCare Marketplace Listings
+    // =========================================================================
+    match /marketplaceListings/{listingId} {
+      allow get: if resource == null ||
+        resource.data.status == 'active' ||
+        (isAuthenticated() && resource.data.ownerId == request.auth.uid);
+
+      allow list: if resource.data.status == 'active' ||
+        (isAuthenticated() && resource.data.ownerId == request.auth.uid);
+
+      allow create: if isAuthenticated() &&
+        request.resource.data.ownerId == request.auth.uid &&
+        isValidMarketplaceListing(request.resource.data, listingId);
+
+      allow update: if isAuthenticated() &&
+        resource.data.ownerId == request.auth.uid &&
+        request.resource.data.ownerId == resource.data.ownerId &&
+        areImmutableFieldsUnchanged(['id', 'ownerId']) &&
+        isValidMarketplaceListing(request.resource.data, listingId);
 
       allow delete: if isAuthenticated() &&
         resource.data.ownerId == request.auth.uid;

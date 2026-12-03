@@ -14,6 +14,7 @@ import { useRouter } from "expo-router";
 import { accountRef, readAccount, updateAccount } from "@/src/offline/runtimeSync";
 import { useAuth } from "@/contexts/AuthContext";
 import CustomModal from "../CustomModal";
+import PublishMarketplaceModal from "../marketplace/PublishMarketplaceModal";
 import RenderInput from "../RenderInput";
 import CustomButton from "../CustomButton";
 import AnimatedPressable from "../ui/AnimatedPressable";
@@ -54,6 +55,7 @@ export default function SalesStoreRoute({ farmId, farm, onFarmUpdated }) {
     const criadouroInfo = useMemo(() => resolveFarmCriadouroInfo(farm), [farm]);
     const [subTab, setSubTab] = useState("vendas");
     const [saving, setSaving] = useState(false);
+    const [marketPubModal, setMarketPubModal] = useState(false);
 
     // Modal Nova Encomenda
     const [orderModal, setOrderModal] = useState(false);
@@ -675,6 +677,49 @@ export default function SalesStoreRoute({ farmId, farm, onFarmUpdated }) {
                 {/* ==================== SUB-ABA 3: LOJA ONLINE & QR CODE ==================== */}
                 {subTab === "loja" ? (
                     <View>
+                        <View
+                            style={[
+                                styles.card,
+                                {
+                                    borderColor: palette.primaryBorder,
+                                    backgroundColor: palette.primarySoft,
+                                },
+                            ]}
+                        >
+                            <View style={styles.cardHeaderRow}>
+                                <View style={{ flex: 1 }}>
+                                    <Text
+                                        style={[styles.cardTitle, { color: palette.primaryDark }]}
+                                    >
+                                        Mercado FarmCare Unificado (iFood / ML Agro)
+                                    </Text>
+                                    <Text style={styles.itemMeta}>
+                                        Publique ovos, mel, queijos, insumos ou animais verificados
+                                        na vitrine geral com filtro de cidade e Moeda Mumbuca.
+                                    </Text>
+                                </View>
+                                <Badge label="Etapa 1" variant="primary" />
+                            </View>
+                            <View style={[styles.qrActionsRow, { marginTop: 10 }]}>
+                                <CustomButton
+                                    buttonText="Publicar Produto"
+                                    icon="add-circle-outline"
+                                    onPress={() => setMarketPubModal(true)}
+                                    customTouchableStyle={{ flex: 1, marginTop: 0 }}
+                                />
+                                <CustomButton
+                                    buttonText="Abrir Mercado"
+                                    icon="compass-outline"
+                                    onPress={() => router.push("/mercado")}
+                                    customTouchableStyle={{
+                                        flex: 1,
+                                        marginTop: 0,
+                                        backgroundColor: palette.info,
+                                    }}
+                                />
+                            </View>
+                        </View>
+
                         <View style={styles.card}>
                             <View style={styles.cardHeaderRow}>
                                 <View style={{ flex: 1 }}>
@@ -1128,6 +1173,13 @@ export default function SalesStoreRoute({ farmId, farm, onFarmUpdated }) {
                     />
                 </View>
             </CustomModal>
+
+            <PublishMarketplaceModal
+                modalVisible={marketPubModal}
+                setModalVisible={setMarketPubModal}
+                mode="product"
+                farm={farm}
+            />
         </View>
     );
 }

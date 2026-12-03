@@ -353,6 +353,17 @@ export default function LoginScreen() {
                 </TouchableOpacity>
 
                 <TouchableOpacity
+                    onPress={() => router.push("/mercado")}
+                    style={styles.privacyLink}
+                    activeOpacity={0.75}
+                >
+                    <Ionicons name="storefront-outline" size={15} color={palette.primary} />
+                    <Text style={styles.privacyLinkText}>
+                        Explorar Mercado FarmCare (Animais, Derivados & Mumbuca)
+                    </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
                     onPress={() => router.push("/assistente")}
                     style={styles.privacyLink}
                     activeOpacity={0.75}

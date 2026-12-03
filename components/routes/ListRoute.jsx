@@ -698,6 +698,7 @@ export default function ListRoute({
                 onClose={() => setDetailAnimal(null)}
                 farmNotes={farm?.observacoesCampo || []}
                 farmName={farm?.nome}
+                farm={farm}
                 onQuickWeigh={onQuickWeigh}
                 onUpdateAnimal={handleUpdateAnimalRecord}
             />

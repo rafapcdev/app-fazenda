@@ -47,6 +47,10 @@ export default function RootLayout() {
                         options={{ animation: "slide_from_right", animationDuration: 260 }}
                     />
                     <Stack.Screen
+                        name="mercado"
+                        options={{ animation: "slide_from_right", animationDuration: 260 }}
+                    />
+                    <Stack.Screen
                         name="ferramentas"
                         options={{ animation: "slide_from_right", animationDuration: 260 }}
                     />

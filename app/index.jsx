@@ -590,6 +590,12 @@ export default function Index() {
                                 <View style={styles.toolsRow}>
                                     {[
                                         {
+                                            id: "mercado",
+                                            label: "Mercado FarmCare",
+                                            icon: "storefront-outline",
+                                            route: "/mercado",
+                                        },
+                                        {
                                             id: "assistente",
                                             label: "Assistente IA & Vet",
                                             icon: "chatbubbles-outline",

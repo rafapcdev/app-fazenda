@@ -173,8 +173,71 @@ export async function pickAnimalMedia(options: {
     });
   }
 
-  // Ambiente nativo sem expo-image-picker instalado: retorna null com aviso amigável no chamador
-  throw new Error(
-    "Captura nativa requer câmera habilitada no navegador/PWA ou instalação de expo-image-picker no build nativo."
-  );
+  // Ambiente nativo (Android/iOS): usa expo-image-picker com fallback seguro
+  let ImagePicker: any = null;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    ImagePicker = require("expo-image-picker");
+  } catch {
+    ImagePicker = null;
+  }
+
+  if (!ImagePicker) {
+    throw new Error(
+      "Módulo expo-image-picker não disponível neste ambiente."
+    );
+  }
+
+  const perm = preferCamera
+    ? await ImagePicker.requestCameraPermissionsAsync?.()
+    : await ImagePicker.requestMediaLibraryPermissionsAsync?.();
+
+  if (perm && perm.status !== "granted") {
+    throw new Error(
+      preferCamera
+        ? "Permissão da câmera negada. Ative o acesso à câmera nas configurações do aparelho."
+        : "Permissão da galeria negada. Ative o acesso às fotos/vídeos nas configurações do aparelho."
+    );
+  }
+
+  const mediaTypes = videoOnly
+    ? ["videos"]
+    : allowVideo
+      ? ["images", "videos"]
+      : ["images"];
+
+  const launchOptions = {
+    mediaTypes,
+    quality: 0.65,
+    base64: !videoOnly,
+    videoMaxDuration: 20,
+    allowsEditing: false,
+  };
+
+  const result = preferCamera
+    ? await ImagePicker.launchCameraAsync(launchOptions)
+    : await ImagePicker.launchImageLibraryAsync(launchOptions);
+
+  if (result?.canceled || !result?.assets?.[0]?.uri) {
+    return null;
+  }
+
+  const asset = result.assets[0];
+  const isVideo =
+    asset.type === "video" ||
+    String(asset.mimeType || "").startsWith("video/");
+
+  return {
+    uri: asset.uri,
+    base64: asset.base64 || "",
+    mimeType: asset.mimeType || (isVideo ? "video/mp4" : "image/jpeg"),
+    mediaType: isVideo ? "video" : "image",
+    fileName:
+      asset.fileName ||
+      `${isVideo ? "video" : "animal"}_${Date.now()}.${isVideo ? "mp4" : "jpg"}`,
+    durationSec:
+      isVideo && typeof asset.duration === "number"
+        ? Math.max(1, Math.round(asset.duration / (asset.duration > 1000 ? 1000 : 1)))
+        : undefined,
+  };
 }
